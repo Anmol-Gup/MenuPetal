@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { Analytics } from "@vercel/analytics/react";
 import "@fontsource-variable/dm-sans";
 import "./style.css";
 import { Busy } from "./shared";
@@ -69,5 +70,6 @@ createRoot(document.getElementById("root")!).render(
         />
       </Routes>
     </Suspense>
+    <Analytics />
   </BrowserRouter>,
 );
