@@ -677,6 +677,8 @@ export default function Home() {
               "You agree on payment with the customer in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
             "Can I accept custom requests without a shopping cart?":
               "Yes. On the WhatsApp plan, enable custom requests and leave takeaway and delivery off. Customers can ask about cakes, bulk orders or catering without seeing an automatic price.",
+            "Can I change or cancel my plan?":
+              "Upgrade to Plus and get credit for unused days on your paid Starter plan. If you switch to Starter, Plus stays active until expiry. Cancel at expiry in Billing & Plan to keep access through your paid term. Your menu stays saved as a free draft.",
             "How do subscriptions and renewals work?":
               "Plans renew monthly by manual payment. Open Billing & Plan for UPI details. We verify each payment manually. If your plan expires, the public menu goes offline, but you can still edit it. Renew to restore access with the same QR code.",
           }).map(([q, a], index) => (

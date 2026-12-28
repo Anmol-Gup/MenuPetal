@@ -25,9 +25,36 @@ export type Seller = {
 export type Quote = Seller & Totals;
 const cents = (n: number) => Math.round(n * 100);
 
+export function isOrderable(d: Dish) {
+  return (
+    d.available && (!d.portions?.length || d.portions.some((p) => p.available))
+  );
+}
+
+export function dishOptions(d: Dish) {
+  if (!d.portions?.length)
+    return [
+      {
+        id: d.id,
+        dish_name: d.dish_name,
+        price: d.price,
+        available: d.available,
+        label: "",
+      },
+    ];
+  return d.portions.map((p) => ({
+    id: d.id + ":" + p.id,
+    dish_name: d.dish_name + " (" + p.name + ")",
+    price: p.price,
+    available: d.available && p.available,
+    label: p.name,
+  }));
+}
+
 export function estimate(dishes: Dish[], cart: Cart, fee: number): Totals {
   const lines = dishes
-    .filter((d) => cart[d.id] > 0)
+    .flatMap(dishOptions)
+    .filter((d) => d.available !== false && cart[d.id] > 0)
     .map((d) => ({
       id: d.id,
       name: d.dish_name,

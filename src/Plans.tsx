@@ -1,6 +1,12 @@
 import { AdminBilling } from "./AdminBilling";
 import { AdminSubscription } from "./AdminSubscription";
-import { active, accessName, scheduled, type Access } from "./billingUtils";
+import {
+  paymentTerms,
+  active,
+  accessName,
+  scheduled,
+  type Access,
+} from "./billingUtils";
 import { InstallApp } from "./InstallApp";
 import { useState, useEffect, useRef } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
@@ -24,7 +30,7 @@ export const planLabel = (a?: Access) =>
               new Date(a.expires).toLocaleDateString("en-IN")
             : "");
 
-function useSelection(initial?: string) {
+function useSelection(initial?: string, access?: Access) {
   const [tier, select] = useState(
     initial === "whatsapp" ? "whatsapp" : "digital",
   );
@@ -33,7 +39,7 @@ function useSelection(initial?: string) {
   return {
     tier,
     months,
-    amount: plan.month,
+    ...paymentTerms(access, plan),
     name: plan.name,
     fields: (
       <label className="block">
@@ -48,6 +54,18 @@ function useSelection(initial?: string) {
       </label>
     ),
   };
+}
+function expiryCountdown(expires: string) {
+  const minutes = Math.max(
+    1,
+    Math.ceil((Date.parse(expires) - Date.now()) / 60000),
+  );
+  if (minutes < 60)
+    return minutes === 1 ? "1 minute left" : minutes + " minutes left";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour left" : hours + " hours left";
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 day left" : days + " days left";
 }
 export function PlanPanel({
   r,
@@ -65,6 +83,7 @@ export function PlanPanel({
     upgrade
       ? "whatsapp"
       : a?.plan || (r.ordering_enabled ? "whatsapp" : "digital"),
+    a,
   );
   const [email, setEmail] = useState("");
   useEffect(() => {
@@ -74,21 +93,30 @@ export function PlanPanel({
   }, []);
   const planPhone = a?.suspended ? contact.whatsapp : contact.salesWhatsapp;
   const request = [
-    a?.suspended
-      ? "Hi MenuPetal, please help restore my access."
+    a?.suspended || a?.starter_end
+      ? "Hi MenuPetal, I need help with my plan."
       : "Hi MenuPetal, please send UPI payment details for my plan.",
     r.name,
     email,
     r.id,
-    choice.name + " · " + rupees(choice.amount) + " per month",
+    ...(a?.starter_end || a?.suspended
+      ? []
+      : [choice.name + " · " + rupees(choice.amount) + " due for one month"]),
   ].join("\n");
   const encoded = encodeURIComponent(request);
   return (
     <section className="card flex flex-wrap items-center justify-between gap-4">
       <div>
         <h3>{planLabel(a)}</h3>
+        {active(a) && a?.expires && (
+          <p className="font-semibold">{expiryCountdown(a.expires)}</p>
+        )}
         {a?.suspended ? (
           <p>Contact support to restore access.</p>
+        ) : a?.starter_end ? (
+          <p>Starter takes over when Plus expires.</p>
+        ) : a?.cancel_at_end && active(a) ? (
+          <p>Cancellation scheduled. Access continues until expiry.</p>
         ) : !active(a) ? (
           <p>
             Your private preview is free. Activate a plan to share your menu.
@@ -110,7 +138,7 @@ export function PlanPanel({
           title={a?.suspended ? "Contact support" : "Choose your plan"}
           close={() => toggle(false)}
         >
-          {a?.suspended ? (
+          {a?.suspended || a?.starter_end ? (
             <p>Contact our team before making another payment.</p>
           ) : (
             <>
@@ -124,9 +152,8 @@ export function PlanPanel({
                   : "Includes the QR menu, takeaway, delivery and custom enquiries."}
               </p>
               <p>
-                Contact our team for help. To pay by UPI and submit your
-                reference, use Billing & Plan. Access starts after we verify the
-                bank credit.
+                {choice.description} To pay by UPI and submit your reference,
+                use Billing &amp; Plan.
               </p>
             </>
           )}
@@ -285,7 +312,7 @@ export function PlanAdmin() {
         selected.business +
           " · " +
           (payment
-            ? "Payment recorded and plan activated."
+            ? "Payment recorded. Subscription updated."
             : operation === "resume"
               ? "Access resumed."
               : "Access suspended."),
@@ -520,6 +547,10 @@ export function PlanAdmin() {
           <p>{selected.email}</p>
           <p className="text-sm">
             {planLabel(selected.plan ? selected : undefined)}
+            {selected.cancel_at_end &&
+              active(selected) &&
+              " · Cancellation scheduled"}
+            {selected.starter_end && " · Starter scheduled"}
           </p>
           <AdminSubscription
             rid={selected.id}
@@ -557,19 +588,29 @@ function Activation({
   busy: boolean;
   update: (op: Action, payment?: Payment) => void;
 }) {
-  const { tier, months, fields, amount, name } = useSelection(row.plan);
+  const {
+    tier,
+    months,
+    fields,
+    amount,
+    name,
+    credit,
+    description,
+    renewal,
+    downgrade,
+  } = useSelection(row.plan, row);
   const [review, setReview] = useState<{ op: Action; payment?: Payment }>();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (review) heading.current?.focus();
   }, [review]);
-  const changing =
-    !!row.plan && (row.plan !== tier || row.source === "admin_granted");
-  const action = changing
-    ? "Change plan"
-    : row.plan && active(row)
+  const action = downgrade
+    ? "Schedule Starter"
+    : renewal
       ? "Renew plan"
-      : "Activate plan";
+      : credit > 0
+        ? "Upgrade to Plus"
+        : "Activate plan";
   return (
     <>
       <form
@@ -589,14 +630,21 @@ function Activation({
         }}
       >
         <fieldset disabled={busy} className="space-y-4 min-w-0">
+          {row.starter_end && (
+            <p className="notice">
+              Starter is already scheduled. No further payment is due.
+            </p>
+          )}
           {fields}
+          {credit > 0 && <p>Unused Starter credit: {rupees(credit)}</p>}
           <label className="block">
             Verified amount (₹)
             <input
               key={amount}
               name="amount"
               type="number"
-              inputMode="numeric"
+              inputMode="decimal"
+              step="0.01"
               min="1"
               required
               readOnly
@@ -621,7 +669,7 @@ function Activation({
             credit in my bank account.
           </label>
           <div className="grid gap-2">
-            <Button>Review payment</Button>
+            <Button disabled={!!row.starter_end}>Review payment</Button>
             {row.plan && (
               <Button
                 type="button"
@@ -648,17 +696,11 @@ function Activation({
                 Payment of {rupees(review.payment.amount)} · UTR{" "}
                 {review.payment.utr}
               </p>
-              <p>
-                {changing
-                  ? "This replaces the current plan and starts a new term today."
-                  : active(row)
-                    ? "This extends the current expiry date."
-                    : "Access starts today."}
-              </p>
-              {row.suspended && <p>Activation also removes the suspension.</p>}
-              {tier === "digital" && row.plan !== "digital" && (
-                <p>WhatsApp ordering will be disabled.</p>
+              {credit > 0 && (
+                <p>Includes {rupees(credit)} unused Starter credit.</p>
               )}
+              <p>{description}</p>
+              {row.suspended && <p>Activation also removes the suspension.</p>}
             </div>
           ) : (
             <p>
@@ -669,7 +711,7 @@ function Activation({
           )}
           <div className="grid gap-2">
             <Button
-              disabled={busy}
+              disabled={busy || (!!review.payment && !!row.starter_end)}
               onClick={() => update(review.op, review.payment)}
             >
               {busy

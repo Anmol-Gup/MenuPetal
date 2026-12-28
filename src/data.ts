@@ -82,7 +82,14 @@ type Row = {
   active: boolean;
 };
 export type Category = Row & { name: string };
+export type Portion = {
+  id: string;
+  name: string;
+  price: number;
+  available: boolean;
+};
 export type Dish = Row & {
+  portions?: Portion[];
   dish_name: string;
   category_id: string;
   price: number;

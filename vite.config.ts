@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => {
   )
     throw Error("Do not use the preview deployment as the QR domain.");
   return {
+    server: { allowedHosts: ["grouper-working-deadly.ngrok-free.app"] },
     plugins: [
       react(),
       tailwind(),

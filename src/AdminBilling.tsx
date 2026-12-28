@@ -19,6 +19,9 @@ type Request = PaymentInfo & {
   has_proof: boolean;
   upi: string;
   current_plan: string | null;
+  current_expiry?: string;
+  current_source?: string;
+  starter_credit?: number;
   suspended: boolean;
 };
 type Queue = { settings: Payee | null; rows: Request[]; total: number };
@@ -87,6 +90,19 @@ function Review({
           <p>
             Paid to {row.upi} · Submitted {dateLabel(row.submitted_at)}
           </p>
+          {!!row.starter_credit && (
+            <p>Unused Starter credit applied: {rupees(row.starter_credit)}</p>
+          )}
+          {row.current_plan === "whatsapp" &&
+            row.plan === "digital" &&
+            row.current_source === "upi_verified" &&
+            row.current_expiry &&
+            Date.parse(row.current_expiry) > Date.now() && (
+              <p>
+                Plus stays active until {dateLabel(row.current_expiry)}. Starter
+                begins then.
+              </p>
+            )}
         </div>
         {row.has_proof &&
           (proof ? (
@@ -122,7 +138,7 @@ function Review({
             <input type="checkbox" className="shrink-0" required />I matched the
             credit, amount and UTR in the company bank account.
           </label>
-          <Button disabled={busy || row.suspended}>Verify and activate</Button>
+          <Button disabled={busy || row.suspended}>Verify payment</Button>
         </form>
         <form
           className="border-t pt-3 space-y-3"

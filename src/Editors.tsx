@@ -75,6 +75,14 @@ export function Entry({
   cancel: () => void;
 }) {
   const item = row && "dish_name" in row ? row : undefined;
+  const [sizes, setSizes] = useState(item?.portions ?? []);
+  const [multiple, enableSizes] = useState(!!sizes.length);
+  function addSize(name = "") {
+    setSizes((old) => [
+      ...old,
+      { id: crypto.randomUUID(), name, price: NaN, available: true },
+    ]);
+  }
   const [photo, setPhoto] = useState<Asset>(item?.image_url || null);
   const [checks, check] = useState(0);
   async function save(f: FormData) {
@@ -91,12 +99,26 @@ export function Entry({
       throw Error("This category name is already in use.");
     const category = value(f, "category_id");
     const common = { restaurant_id: rid, description: value(f, "description") };
+    const portions = multiple
+      ? sizes.map((p) => ({
+          id: p.id,
+          name: String(f.get("label-" + p.id)).trim(),
+          price: Number(f.get("price-" + p.id)),
+          available: f.get("status-" + p.id) === "available",
+        }))
+      : [];
+    const labels = portions.map((p) => p.name.toLowerCase());
+    if (labels.includes("") || new Set(labels).size !== labels.length)
+      throw Error("Give each portion a different name.");
     const fields = dish
       ? {
           ...common,
           dish_name: name,
           category_id: category,
-          price: value(f, "price"),
+          price: multiple
+            ? Math.min(...portions.map((p) => p.price))
+            : value(f, "price"),
+          ...(multiple || item?.portions?.length ? { portions } : {}),
           diet_label: value(f, "diet_label"),
           ...statusFields(String(f.get("status")), item),
           ...(item?.category_id === category
@@ -177,18 +199,103 @@ export function Entry({
               ))}
             </select>
           </label>
-          <label>
-            Price
+          <label className="flex items-center gap-2 min-h-11">
             <input
-              type="number"
-              required
-              min="0"
-              max="9999999999.99"
-              step=".01"
-              name="price"
-              defaultValue={item?.price}
+              type="checkbox"
+              checked={multiple}
+              onChange={(e) => {
+                enableSizes(e.target.checked);
+                if (e.target.checked && !sizes.length) {
+                  addSize("Half plate");
+                  addSize("Full plate");
+                }
+              }}
             />
+            Offer different portion sizes
           </label>
+          <fieldset hidden={multiple} disabled={multiple} className="min-w-0">
+            <label>
+              Price
+              <input
+                type="number"
+                required
+                min="0"
+                max="9999999999.99"
+                step=".01"
+                name="price"
+                defaultValue={item?.price}
+              />
+            </label>
+          </fieldset>
+          {multiple && (
+            <div className="space-y-3">
+              <p className="text-sm">
+                Set a price for each size. Marking the dish sold out or hidden
+                applies to every size.
+              </p>
+              {sizes.map((p, index) => (
+                <fieldset
+                  key={p.id}
+                  className="min-w-0 rounded-xl border p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] items-end"
+                >
+                  <legend className="text-sm font-semibold">
+                    Portion {index + 1}
+                  </legend>
+                  <label>
+                    Size
+                    <input
+                      required
+                      maxLength={40}
+                      name={"label-" + p.id}
+                      defaultValue={p.name}
+                      placeholder="e.g. 500 g"
+                    />
+                  </label>
+                  <label>
+                    Price
+                    <input
+                      name={"price-" + p.id}
+                      required
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      max="9999999999.99"
+                      defaultValue={Number.isFinite(p.price) ? p.price : ""}
+                    />
+                  </label>
+                  <label>
+                    Status
+                    <select
+                      name={"status-" + p.id}
+                      defaultValue={p.available ? "available" : "sold"}
+                    >
+                      <option value="available">Available</option>
+                      <option value="sold">Sold out</option>
+                    </select>
+                  </label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={sizes.length === 1}
+                    aria-label={"Remove portion " + (index + 1)}
+                    onClick={() =>
+                      setSizes((old) => old.filter((x) => x.id !== p.id))
+                    }
+                  >
+                    Remove
+                  </Button>
+                </fieldset>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={sizes.length >= 20}
+                onClick={() => addSize()}
+              >
+                + Add portion
+              </Button>
+            </div>
+          )}
           <label>
             Diet
             <select name="diet_label" defaultValue={item?.diet_label}>

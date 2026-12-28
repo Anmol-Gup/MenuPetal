@@ -1,3 +1,4 @@
+import { isOrderable } from "./orders";
 import { ArrowDown, ArrowUp, Pencil, Trash2, ChevronDown } from "lucide-react";
 import { Button, Photo } from "./shared";
 import type { Category, Dish } from "./data";
@@ -38,7 +39,7 @@ export default function DishGroup({
   const { drag, grip } = useReorder(busy, move);
   if (!rows.length) return null;
   const sold = category.active
-    ? rows.filter((row) => row.active && !row.available).length
+    ? rows.filter((row) => row.active && !isOrderable(row)).length
     : 0;
   const controls = sortable && rows.length > 1;
   return (
@@ -130,8 +131,24 @@ export default function DishGroup({
                         </span>
                       )}
                     </div>
+                    {!!row.portions?.length && (
+                      <p className="text-xs [overflow-wrap:anywhere]">
+                        {row.portions
+                          .map(
+                            (p) =>
+                              p.name +
+                              " " +
+                              money(p.price) +
+                              (p.available ? "" : " (sold out)"),
+                          )
+                          .join(" · ")}
+                      </p>
+                    )}
                     <p className="text-sm md:hidden">
-                      <span className="font-semibold">{money(row.price)}</span>{" "}
+                      <span className="font-semibold">
+                        {row.portions?.length ? "From " : ""}
+                        {money(row.price)}
+                      </span>{" "}
                       · {row.diet_label}
                       <span className="md:hidden block text-xs mt-0.5">
                         {category.name}
@@ -140,6 +157,7 @@ export default function DishGroup({
                   </div>
                 </div>
                 <span className="hidden md:block font-semibold text-sm tabular-nums">
+                  {row.portions?.length ? "From " : ""}
                   {money(row.price)}
                 </span>
                 <span className="hidden md:flex gap-1.5 items-center text-sm">

@@ -1,5 +1,5 @@
 import { canOrder } from "./billingUtils";
-import { estimate, type Cart } from "./orders";
+import { dishOptions, estimate, type Cart } from "./orders";
 import { Quantity } from "./Quantity";
 import { fontUrl } from "./menuFonts";
 import { useDishPhotos } from "./useDishPhotos";
@@ -74,6 +74,8 @@ export const demo: Menu = {
     available: i !== 3,
   })),
 };
+const unavailable =
+  "This menu is temporarily unavailable. Please contact the business.";
 export default function PublicMenu({
   example = false,
   preview = false,
@@ -136,7 +138,7 @@ function MenuPage({
         if (r.ordering_enabled) {
           const { data, error } = await db.rpc("my_menu_access");
           const grant = data?.plans?.[r.id];
-          if (error || (grant && !canOrder(grant))) r.ordering_enabled = false;
+          if (error || !canOrder(grant)) r.ordering_enabled = false;
         }
         return { r, m: await loadMenu(r.id, true) };
       }
@@ -174,10 +176,7 @@ function MenuPage({
             "This menu is offline. Check your plan in Overview or use private preview.",
           );
       }
-      if (!r?.published)
-        throw Error(
-          "This menu is unavailable. Check the link or ask the restaurant if it has been published.",
-        );
+      if (!r?.published) throw Error(unavailable);
       if (r.ordering_enabled) {
         const entitlement = await db.rpc("has_menu_access", {
           rid: r.id,
@@ -208,6 +207,58 @@ function MenuPage({
       subscription?.unsubscribe();
     };
   }, [slug, restaurantId, rev, example, preview]);
+  const publicId = !preview && !example && !error ? data?.r.id : undefined;
+  useEffect(() => {
+    if (!publicId) return;
+    let stale = false;
+    let checking = false;
+    async function check() {
+      if (document.hidden || checking) return;
+      checking = true;
+      try {
+        const result = await db!
+          .from("restaurants")
+          .select("*")
+          .eq("id", publicId)
+          .eq("published", true)
+          .maybeSingle();
+        if (stale || result.error) return;
+        const row = result.data;
+        if (!row) return fail(unavailable);
+        // Owners can read their own expired rows even on the public route.
+        const owner =
+          (await db!.auth.getSession()).data.session?.user.id === row.owner_id;
+        if (owner) {
+          const access = await db!.rpc("has_menu_access", {
+            rid: publicId,
+            ordering: false,
+          });
+          if (stale || access.error) return;
+          if (!access.data) return fail(unavailable);
+        }
+        if (row.ordering_enabled) {
+          const access = await db!.rpc("has_menu_access", {
+            rid: publicId,
+            ordering: true,
+          });
+          if (stale || access.error) return;
+          row.ordering_enabled = access.data === true;
+        }
+        if (!stale) set((old) => old && { ...old, r: row });
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = window.setInterval(check, 60000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [publicId, rev]);
   useTitle(
     data ? data.r.name + " • Menu" : "Menu",
     data?.r.tagline ||
@@ -222,7 +273,12 @@ function MenuPage({
       </section>
     </main>
   ) : data ? (
-    <MenuView {...data} preview={preview} reload={() => refresh(rev + 1)} />
+    <MenuView
+      key={String(!!data.r.ordering_enabled)}
+      {...data}
+      preview={preview}
+      reload={() => refresh(rev + 1)}
+    />
   ) : (
     <main
       role="status"
@@ -595,23 +651,35 @@ export function MenuView({
                   {appearance.descriptions && i.description && (
                     <p className="text-sm leading-snug">{i.description}</p>
                   )}
-                  <div className="font-bold tabular-nums flex flex-wrap gap-2 items-center">
-                    {price.format(i.price)}
-                    {!i.available && (
-                      <strong className="bg-red-50 text-red-800 text-xs px-2 py-1 rounded-md">
-                        SOLD OUT
-                      </strong>
-                    )}
-                  </div>
-                  {ordering && hasCart && i.available && (
-                    <div className="pt-1">
-                      <Quantity
-                        name={i.dish_name}
-                        count={cart[i.id] || 0}
-                        change={(n) => change(i.id, n)}
-                      />
+                  {dishOptions(i).map((option) => (
+                    <div
+                      key={option.id}
+                      className="flex flex-wrap items-center gap-2 py-0.5"
+                    >
+                      <div className="font-bold tabular-nums flex flex-wrap gap-2 items-center">
+                        {option.label && (
+                          <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                            {option.label}
+                          </span>
+                        )}
+                        {price.format(option.price)}
+                        {!option.available && (
+                          <strong className="bg-red-50 text-red-800 text-xs px-2 py-1 rounded-md">
+                            SOLD OUT
+                          </strong>
+                        )}
+                      </div>
+                      {ordering && hasCart && option.available && (
+                        <div className="pt-1">
+                          <Quantity
+                            name={option.dish_name}
+                            count={cart[option.id] || 0}
+                            change={(n) => change(option.id, n)}
+                          />
+                        </div>
+                      )}
                     </div>
-                  )}
+                  ))}
                 </div>
                 {appearance.images && (
                   <div

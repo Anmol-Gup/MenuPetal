@@ -7,6 +7,7 @@ import { active, type Access } from "./Plans";
 import { contact, freePlan, plans, rupees, instagram } from "./site";
 import {
   dateLabel,
+  paymentTerms,
   periodName,
   planName,
   accessName,
@@ -119,6 +120,7 @@ export function History({ entries }: { entries: Entry[] }) {
 }
 
 function PaymentForm({
+  amount,
   rid,
   settings,
   plan,
@@ -127,9 +129,9 @@ function PaymentForm({
   rid: string;
   settings: Payee;
   plan: (typeof plans)[number];
+  amount: number;
   done: () => void;
 }) {
-  const amount = plan.month;
   const [qr, setQr] = useState(""),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
@@ -284,6 +286,33 @@ export default function Billing({
   sync: (access?: Access, reason?: string) => void;
 }) {
   const [params] = useSearchParams();
+  const [changing, setChanging] = useState(false);
+  const [changeError, setChangeError] = useState("");
+  async function cancelAtEnd(cancel: boolean, expiry: string) {
+    if (
+      cancel &&
+      !confirm(
+        "Keep access until " +
+          dateLabel(expiry) +
+          " and then return to Free? Your menu and settings will be saved.",
+      )
+    )
+      return;
+    setChanging(true);
+    setChangeError("");
+    try {
+      const { error } = await db!.rpc("set_plan_cancellation", {
+        rid: r.id,
+        cancel,
+      });
+      if (error) throw error;
+      refresh();
+    } catch (e) {
+      setChangeError(message(e));
+    } finally {
+      setChanging(false);
+    }
+  }
   const [data, set] = useState<Details>(),
     [error, fail] = useState(""),
     [rev, reload] = useState(0);
@@ -329,6 +358,20 @@ export default function Billing({
       current = false;
     };
   }, [r.id, rev]);
+  useEffect(() => {
+    const now = Date.now();
+    const next = Math.min(
+      ...[data?.access?.starts, data?.access?.expires]
+        .map((d) => Date.parse(d || ""))
+        .filter((t) => t > now),
+    );
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(
+      () => reload((v) => v + 1),
+      Math.min(next - now + 100, 2147483647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [data]);
   function refresh() {
     set(undefined);
     fail("");
@@ -357,21 +400,30 @@ export default function Billing({
         ? "Scheduled"
         : !active(access)
           ? "Expired"
-          : days !== null && days <= 7
-            ? "Expiring soon"
-            : "Active";
-  const currentId = !access
-    ? "free"
-    : active(access)
-      ? access.plan === "legacy"
-        ? "free"
-        : access.plan
-      : starterActive(access)
-        ? "digital"
-        : null;
+          : access.cancel_at_end
+            ? "Ending at expiry"
+            : days !== null && days <= 7
+              ? "Expiring soon"
+              : "Active";
+  const currentId =
+    !access ||
+    (!active(access) &&
+      !access.suspended &&
+      !scheduled(access) &&
+      !starterActive(access))
+      ? "free"
+      : active(access)
+        ? access.plan === "legacy"
+          ? "free"
+          : access.plan
+        : starterActive(access)
+          ? "digital"
+          : null;
   const existing = access?.plan === "legacy";
   const chosen = plans.find((p) => p.id === selected);
-  const canPay = !pending && !access?.suspended;
+  const terms = chosen && paymentTerms(access, chosen);
+  const canPay =
+    !pending && !access?.suspended && !access?.starter_end && !changing;
   function choose(id: string) {
     pick(id);
     say("");
@@ -387,8 +439,8 @@ export default function Billing({
         ? "Hi MenuPetal, please send me your UPI ID or payment QR code."
         : "Hi MenuPetal, I need help with billing.",
       r.name,
-      chosen && canPay
-        ? chosen.name + " · " + rupees(chosen.month) + "/month"
+      chosen && terms && canPay
+        ? chosen.name + " · " + rupees(terms.amount) + " due for one month"
         : "",
       "Business ID " + r.id,
     ]
@@ -517,12 +569,39 @@ export default function Billing({
             <p className="text-sm">
               {currentId ? "Current plan" : "Subscription"}
             </p>
-            <h2>{currentId === "digital" ? "Starter" : accessName(access)}</h2>
+            <h2>
+              {currentId === "free"
+                ? "Free"
+                : currentId === "digital"
+                  ? "Starter"
+                  : accessName(access)}
+            </h2>
           </div>
-          <Badge text={state} />
+          <Badge
+            text={currentId === "free" && current ? "Free draft" : state}
+          />
         </div>
-        {access && <p className="text-sm">{sourceLabel(access)}</p>}
-        {access && access.plan !== "legacy" && (
+        {access && (
+          <p className="text-sm">
+            {currentId === "free" && current ? current.name + " ended · " : ""}
+            {sourceLabel(access)}
+          </p>
+        )}
+        {access?.starter_end && (
+          <p className="notice">
+            Starter is scheduled. Plus ends on {dateLabel(access.expires)}.
+            Starter runs until {dateLabel(access.starter_end)}. Your QR code
+            keeps working.
+          </p>
+        )}
+        {access?.cancel_at_end && active(access) && (
+          <p className="notice">
+            Cancellation scheduled. Access ends on {dateLabel(access.expires)}.
+            Your menu stays saved as a Free draft.
+          </p>
+        )}
+        {changeError && <p role="alert">{changeError}</p>}
+        {access && currentId !== "free" && access.plan !== "legacy" && (
           <dl className="grid gap-4 sm:grid-cols-3">
             <div>
               <dt>Price & period</dt>
@@ -566,7 +645,7 @@ export default function Billing({
             Renew Plus to restore WhatsApp ordering.
           </p>
         )}
-        {current && canPay && !access?.complimentary && (
+        {current && canPay && !access?.complimentary && active(access) && (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => choose(current.id)}>Renew now</Button>
             {current.id === "digital" && (
@@ -574,6 +653,20 @@ export default function Billing({
                 Upgrade to Plus
               </Button>
             )}
+            {access?.source === "upi_verified" &&
+              access.cancel_at_end !== undefined &&
+              access.expires && (
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    cancelAtEnd(!access.cancel_at_end, access.expires!)
+                  }
+                >
+                  {access.cancel_at_end
+                    ? "Undo cancellation"
+                    : "Cancel at expiry"}
+                </Button>
+              )}
           </div>
         )}
       </section>
@@ -589,7 +682,7 @@ export default function Billing({
           >
             {current?.id === p.id && !access?.complimentary
               ? "Renew"
-              : current && !access?.complimentary
+              : current && active(access) && !access?.complimentary
                 ? p.id === "digital"
                   ? "Downgrade"
                   : "Upgrade"
@@ -598,31 +691,35 @@ export default function Billing({
           </Button>
         )}
       />
-      {chosen && canPay && (
+      {chosen && terms && canPay && (
         <section ref={pay} tabIndex={-1} className="card space-y-4 scroll-mt-4">
           <div className="flex gap-3 items-center justify-between flex-wrap">
             <h2>Manual UPI payment</h2>
           </div>
-          <strong className="block notice">
-            {chosen.name} · Monthly · Pay {rupees(chosen.month)}
-          </strong>
-          {askingForUpi && support}
-          {access && active(access) && (
-            <p>
-              {access.plan === chosen.id && access.source !== "admin_granted"
-                ? "Renewal extends your existing expiry date."
-                : "Changing plans starts a new term on approval. Remaining time does not transfer."}
-              {chosen.id === "digital" &&
-                access.plan !== chosen.id &&
-                " WhatsApp ordering will stop."}
-            </p>
+          <div className="notice space-y-1">
+            {terms.credit > 0 && (
+              <p>
+                Plus {rupees(chosen.month)} − unused Starter credit{" "}
+                {rupees(terms.credit)}. Calculated by calendar day (IST). Submit
+                your payment reference today to keep this amount.
+              </p>
+            )}
+            <strong className="block">
+              {chosen.name} · Monthly · Pay {rupees(terms.amount)}
+            </strong>
+          </div>
+          <p>{terms.description}</p>
+          {chosen.ordering && !!access?.prepaid_seconds && (
+            <p>Prepaid Starter time resumes after your Plus month.</p>
           )}
+          {askingForUpi && support}
           {settings && (
             <PaymentForm
               key={chosen.id}
               rid={r.id}
               settings={settings}
               plan={chosen}
+              amount={terms.amount}
               done={() => {
                 say("Payment details submitted.");
                 refresh();
@@ -673,7 +770,7 @@ export function PlanComparison({
         ...freePlan,
         features: [
           ...plans[0].features,
-          "WhatsApp ordering included for your existing account",
+          "Browse-only menu for existing accounts",
         ],
       }
     : freePlan;

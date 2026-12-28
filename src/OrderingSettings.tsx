@@ -1,6 +1,16 @@
 import { Link } from "react-router-dom";
-import { planLabel } from "./Plans";
-import { active, canOrder, sourceLabel } from "./billingUtils";
+import { useEffect, useReducer } from "react";
+import { Check, LockKeyhole } from "lucide-react";
+import { Button } from "./components/ui/button";
+import { plans, rupees } from "./site";
+import {
+  active,
+  canOrder,
+  dateLabel,
+  scheduled,
+  starterActive,
+  type Access,
+} from "./billingUtils";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import { ReviewSettings, validReview } from "./ReviewSettings";
 import type { Restaurant } from "./data";
@@ -10,7 +20,7 @@ export function orderingFields(
   errors: Record<string, string>,
   r?: Restaurant,
 ) {
-  const unlocked = !r?.access || canOrder(r.access);
+  const unlocked = canOrder(r?.access);
   const enabled = unlocked && f.get("ordering_enabled") === "whatsapp";
   const google_review_url =
     String(f.get("google_review_url") || "").trim() || null;
@@ -61,6 +71,132 @@ export function orderingFields(
   };
 }
 
+const plus = plans.find((plan) => plan.ordering)!;
+const billing = "/dashboard/billing";
+
+function PlanBanner({ access }: { access?: Access }) {
+  const tier = plans.find((plan) => plan.id === access?.plan);
+  const status = !access
+    ? "Draft"
+    : access.suspended
+      ? "Suspended"
+      : scheduled(access)
+        ? "Scheduled"
+        : active(access)
+          ? "Active"
+          : "Expired";
+  const name = access?.complimentary
+    ? "Complimentary Access"
+    : tier
+      ? "MenuPetal " + tier.name
+      : "Free";
+  const action =
+    status === "Expired"
+      ? "Renew Plan"
+      : !tier && !access?.suspended
+        ? "View upgrade options"
+        : "Manage Plan";
+  let description =
+    "Your restaurant menu is being prepared. Upgrade to publish your menu and unlock additional features.";
+  if (access) {
+    if (status === "Active") {
+      description = canOrder(access)
+        ? "Publish your menu and choose whether to accept WhatsApp requests."
+        : "Publish your digital menu and share its QR code. WhatsApp ordering requires Plus.";
+    } else if (starterActive(access)) {
+      description =
+        "Starter keeps your public menu available until " +
+        dateLabel(access.starter_until) +
+        ". WhatsApp ordering is unavailable.";
+    } else {
+      description =
+        "Public menu access and WhatsApp ordering are unavailable. Your menu and settings are saved.";
+    }
+  }
+  return (
+    <section
+      aria-label="Current plan"
+      className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-orange-200 bg-orange-50 p-4 sm:p-5"
+    >
+      <div className="min-w-0 flex-1 basis-80 space-y-1">
+        <p className="text-sm">Current plan</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-xl">{name}</h2>
+          <span
+            className={
+              "rounded-full px-3 py-1 text-xs font-semibold " +
+              (status === "Active"
+                ? "bg-green-100 text-green-900"
+                : status === "Expired" || status === "Suspended"
+                  ? "bg-red-100 text-red-900"
+                  : "bg-orange-100 text-orange-900")
+            }
+          >
+            {status}
+          </span>
+        </div>
+        {access && (
+          <p className="text-sm font-semibold">
+            {access.complimentary && tier && tier.name + " features · "}
+            {scheduled(access) && "Starts " + dateLabel(access.starts) + " · "}
+            {access.expires
+              ? (status === "Expired" ? "Expired on " : "Expires ") +
+                dateLabel(access.expires)
+              : "No expiry"}
+          </p>
+        )}
+        <p className="text-sm">{description}</p>
+      </div>
+      <Button asChild variant="outline">
+        <Link
+          to={
+            status === "Expired" && tier
+              ? billing + "?upgrade=" + tier.id
+              : billing
+          }
+        >
+          {action}
+        </Link>
+      </Button>
+    </section>
+  );
+}
+
+function LockedOrdering({ upgrade }: { upgrade: boolean }) {
+  return (
+    <section className="card space-y-4">
+      <div className="flex items-center gap-3">
+        <LockKeyhole aria-hidden className="shrink-0 text-orange-700" />
+        <h2>WhatsApp ordering is locked</h2>
+      </div>
+      <p>
+        Accept takeaway orders, delivery enquiries and custom requests directly
+        through WhatsApp.
+      </p>
+      <ul className="profile-grid text-sm">
+        {[
+          "Takeaway orders with cart summaries",
+          "Delivery enquiries",
+          "Custom cake, catering and bulk orders",
+          "Pre-filled WhatsApp order messages",
+        ].map((label) => (
+          <li key={label} className="flex items-start gap-2">
+            <Check aria-hidden size={18} className="shrink-0 text-orange-700" />
+            {label}
+          </li>
+        ))}
+      </ul>
+      {upgrade && (
+        <Button asChild className="max-w-full text-center">
+          <Link to={billing + "?upgrade=" + plus.id}>
+            Explore MenuPetal {plus.name} – {rupees(plus.month)}/month
+          </Link>
+        </Button>
+      )}
+    </section>
+  );
+}
+
 export function OrderingSettings({
   r,
   enabled,
@@ -72,6 +208,23 @@ export function OrderingSettings({
   toggle: (on: boolean) => void;
   errors: Record<string, string>;
 }) {
+  // Re-evaluate access when a term starts or expires while the form stays open.
+  const [tick, refresh] = useReducer((n) => n + 1, 0);
+  const access = r?.access;
+  useEffect(() => {
+    const now = Date.now();
+    const next = Math.min(
+      ...[access?.starts, access?.expires, access?.starter_until]
+        .map((date) => Date.parse(date || ""))
+        .filter((time) => time > now),
+    );
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(
+      refresh,
+      Math.min(next - now + 1, 2147483647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [access, tick]);
   function error(key: string) {
     return (
       errors[key] && (
@@ -83,49 +236,21 @@ export function OrderingSettings({
   }
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-orange-50 px-4 py-2">
-        <div>
-          <p className="text-sm">Current plan</p>
-          <strong>{planLabel(r?.access)}</strong>
-          {r?.access && <p className="text-sm">{sourceLabel(r.access)}</p>}
-        </div>
-        <Link
-          className="inline-flex min-h-11 items-center rounded-xl bg-orange-700 px-4 text-sm font-semibold text-white hover:bg-orange-800"
-          to={
-            r?.access?.plan === "digital"
-              ? "/dashboard/billing?upgrade=whatsapp"
-              : "/dashboard/billing"
-          }
-        >
-          {r?.access?.suspended
-            ? "Contact support"
-            : r?.access?.plan === "digital"
-              ? "View upgrade options"
-              : r?.access
-                ? "Manage plan"
-                : "Choose a plan"}
-        </Link>
-      </div>
-      {r?.access && !canOrder(r.access) ? (
-        <>
-          <h2>WhatsApp ordering is locked</h2>
-          <p>
-            {active(r.access)
-              ? "Upgrade to Plus to accept takeaway, delivery and custom requests."
-              : "Your subscription is inactive. Open Billing & Plan to restore access. Your WhatsApp settings are saved."}
-          </p>
-        </>
+      <PlanBanner access={access} />
+      {!canOrder(access) ? (
+        <LockedOrdering
+          upgrade={!access || (active(access) && !canOrder(access))}
+        />
       ) : (
-        <>
+        <section className="card space-y-4">
           <h2>WhatsApp ordering</h2>
           <p className="text-sm">
-            Use your business name, logo, address and hours from this profile.
-            Customers send requests through WhatsApp. You confirm each request
-            in chat.
+            Choose which requests to accept. Customers send the message and you
+            confirm each order in WhatsApp.
           </p>
           <fieldset className="profile-grid order-modes">
             <legend className="mb-2 font-semibold">
-              {r?.access ? "Accept WhatsApp requests?" : "Private preview mode"}
+              Accept WhatsApp requests?
             </legend>
             {[false, true].map((on) => (
               <label
@@ -153,18 +278,13 @@ export function OrderingSettings({
               </label>
             ))}
           </fieldset>
-          {!r?.access && (
-            <p className="text-sm">
-              Preview for free. Public ordering requires Plus.
-            </p>
-          )}
           <div hidden={!enabled} className="space-y-4">
             <label className="block">
               Business WhatsApp number *
               <input
                 type="tel"
                 name="order_whatsapp"
-                defaultValue={r?.order_whatsapp || ""}
+                defaultValue={r?.order_whatsapp || r?.phone || ""}
                 placeholder="+ country code and number"
                 aria-invalid={!!errors.order_whatsapp}
               />
@@ -235,7 +355,7 @@ export function OrderingSettings({
               reply on WhatsApp with the price and whether you can make it.
             </p>
           </div>
-        </>
+        </section>
       )}
       <ReviewSettings r={r} error={errors.google_review_url} />
     </>

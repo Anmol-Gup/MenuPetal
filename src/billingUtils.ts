@@ -33,6 +33,10 @@ export type Access = {
   source?: "legacy" | "admin_granted" | "upi_verified";
   complimentary?: boolean;
   starter_until?: string | null;
+  starter_end?: string | null;
+  credit?: number;
+  prepaid_seconds?: number;
+  cancel_at_end?: boolean;
 };
 export const scheduled = (a?: Access | null) =>
   !!a?.starts && Date.parse(a.starts) > Date.now();
@@ -47,10 +51,8 @@ export const starterActive = (a?: Access | null) =>
   Date.parse(a.starter_until) > Date.now();
 export const menuActive = (a?: Access | null) => active(a) || starterActive(a);
 export const canOrder = (a?: Access | null) =>
-  active(a) &&
-  (a?.plan === "legacy" || plans.some((p) => p.id === a?.plan && p.ordering));
-export const accessName = (a?: Access | null) =>
-  planName(a?.plan || "");
+  active(a) && plans.some((p) => p.id === a?.plan && p.ordering);
+export const accessName = (a?: Access | null) => planName(a?.plan || "");
 export const sourceLabel = (a: Access) =>
   a.plan === "legacy"
     ? "Existing account · No payment required"
@@ -61,3 +63,33 @@ export const sourceLabel = (a: Access) =>
       : a.source === "upi_verified"
         ? "Verified UPI payment"
         : "Access source unavailable";
+
+export function paymentTerms(
+  access: Access | undefined | null,
+  plan: (typeof plans)[number],
+) {
+  const paid =
+    access?.source === "upi_verified" &&
+    !!access.expires &&
+    Date.parse(access.expires) > Date.now();
+  const renewal = paid && access?.plan === plan.id;
+  const downgrade =
+    paid && access?.plan === "whatsapp" && plan.id === "digital";
+  const credit =
+    paid && access?.plan === "digital" && plan.ordering
+      ? (access.credit ?? 0)
+      : 0;
+  const amount = Math.round((plan.month - credit) * 100) / 100;
+  const date = dateLabel(access?.expires);
+  const description = renewal
+    ? "Adds one month to your current expiry on " + date + "."
+    : downgrade
+      ? "Plus and WhatsApp ordering stay available until " +
+        date +
+        ". After verification, Starter begins at that expiry or on approval, whichever is later."
+      : "A new month starts on payment verification." +
+        (plan.ordering
+          ? " You control whether to accept WhatsApp requests."
+          : " Starter includes menu publishing only.");
+  return { amount, credit, description, renewal, downgrade };
+}

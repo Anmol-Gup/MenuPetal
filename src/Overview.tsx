@@ -1,3 +1,4 @@
+import { isOrderable } from "./orders";
 import { PlanPanel } from "./Plans";
 import { menuActive } from "./billingUtils";
 import { useEffect, useState } from "react";
@@ -60,10 +61,25 @@ export default function Overview({
   const issue = publicationIssue(r, menu);
   const preview = "/preview/" + r.id;
   const visible = visibleDishes(menu);
-  const available = visible.filter((i) => i.available).length;
+  const available = visible.filter(isOrderable).length;
   const visibleCount = visible.length;
   const steps = [
-    ["Create business profile", profileReady(r), 1],
+    ["Business Portfolio basics", profileReady(r), 1],
+    [
+      "Add a description or tagline (optional)",
+      Boolean(r.business_description?.trim() || r.tagline?.trim()),
+      1,
+    ],
+    [
+      "Add contact details (optional)",
+      Boolean(r.phone || r.email || r.address || r.website_url),
+      "contact",
+    ],
+    [
+      "Set opening hours (optional)",
+      Boolean(r.open_24_hours || Object.keys(r.opening_hours ?? {}).length),
+      "hours",
+    ],
     ["Create a category", !!menu.categories.length, 3],
     ["Add a menu item", !!menu.items.length, 2],
     [
@@ -212,12 +228,12 @@ export default function Overview({
             );
             const style =
               "w-full flex items-center gap-3 py-3 border-t text-left text-sm font-semibold hover:text-orange-800";
-            if (tab === "appearance")
+            if (tab === "appearance" || tab === "contact" || tab === "hours")
               return (
                 <Link
                   key={label}
                   className={style}
-                  to="/dashboard/profile?section=appearance"
+                  to={"/dashboard/profile?section=" + tab}
                 >
                   {content}
                 </Link>
@@ -264,7 +280,7 @@ export default function Overview({
               [
                 [3, "Manage categories", Tags],
                 [2, "Manage menu items", Utensils],
-                [1, "Business profile", Store],
+                [1, "Business Portfolio", Store],
                 [4, "QR code", QrCode],
               ] as const
             ).map(([tab, label, Icon]) => (

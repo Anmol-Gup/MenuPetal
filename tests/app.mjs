@@ -743,6 +743,9 @@ test("migration, publication and tenant isolation", async () => {
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile("supabase/migrations/017_dish_portions.sql", "utf8"),
+  );
   for (const plan of plans) {
     const amount = async (duration) =>
       (
@@ -792,9 +795,21 @@ test("migration, publication and tenant isolation", async () => {
         [seller.id],
       )
     ).rows;
+  await db.exec(
+    await readFile("supabase/migrations/018_plus_only_ordering.sql", "utf8"),
+  );
+  await db.exec(
+    await readFile("supabase/migrations/019_subscription_changes.sql", "utf8"),
+  );
   const beforeOthers = await other();
   const baseline = await snapshot();
   await owner();
+  assert.deepEqual(await entitlements(), { menu: true, orders: false });
+  await assert.rejects(quote("delivery"), /not accepting/);
+  await assert.rejects(
+    db.query("update restaurants set delivery_fee=35 where id=$1", [seller.id]),
+    /Plus access/,
+  );
   const baselineHistory = (await history()).history;
   assert.equal((await history()).access.source, "legacy");
   await assert.rejects(grant("digital"), /Admin access/);
@@ -816,6 +831,16 @@ test("migration, publication and tenant isolation", async () => {
   const starter = (await history()).access;
   assert.equal(starter.source, "admin_granted");
   assert.equal(starter.plan, "digital");
+  await owner();
+  await assert.rejects(
+    db.query(
+      "update restaurants set ordering_enabled=not ordering_enabled where id=$1",
+      [seller.id],
+    ),
+    /Plus access/,
+  );
+  await assert.rejects(quote("custom", {}, true), /not accepting/);
+
   assert(
     Date.parse(starter.expires) - Date.parse(starter.starts) >= 28 * 86400000,
   );
@@ -831,6 +856,42 @@ test("migration, publication and tenant isolation", async () => {
   assert.deepEqual(await entitlements(), { menu: true, orders: true });
   await db.exec("reset app.uid;set role anon");
   assert.equal((await quote("delivery")).total, 150);
+  await owner();
+  const portions = [
+    { id: "half", name: "Half plate", price: 180, available: true },
+    { id: "full", name: "Full plate", price: 320, available: true },
+  ];
+  const saveSizes = () =>
+    db.query("update menu_items set portions=$1::jsonb where id=$2", [
+      JSON.stringify(portions),
+      product.id,
+    ]);
+  const sizesCart = { [product.id + ":half"]: 2, [product.id + ":full"]: 1 };
+  await db.exec("begin");
+  await saveSizes();
+  await db.exec("reset app.uid;set role anon");
+  const sizedQuote = await quote("delivery", sizesCart);
+  assert.equal(sizedQuote.subtotal, 680);
+  assert.equal(sizedQuote.total, 729.5);
+  assert(
+    sizedQuote.lines.some(
+      (l) => l.name.endsWith("(Half plate)") && l.amount === 360,
+    ),
+  );
+  await db.exec("savepoint stale");
+  await assert.rejects(quote("delivery"), /no longer available/);
+  await db.exec("rollback to stale");
+  await owner();
+  portions[0].available = false;
+  await saveSizes();
+  await db.exec("reset app.uid;set role anon;savepoint unavailable");
+  await assert.rejects(quote("delivery", sizesCart), /no longer available/);
+  await db.exec("rollback to unavailable");
+  assert.equal(
+    (await quote("delivery", { [product.id + ":full"]: 1 })).subtotal,
+    320,
+  );
+  await db.exec("rollback");
   await owner();
   await db.exec("begin");
   await db.query("update restaurants set ordering_enabled=false where id=$1", [
@@ -851,6 +912,16 @@ test("migration, publication and tenant isolation", async () => {
     "now()-interval '1 day'",
   );
   assert.deepEqual(await entitlements(), { menu: true, orders: false });
+  await owner();
+  await assert.rejects(
+    db.query(
+      "update restaurants set ordering_enabled=not ordering_enabled where id=$1",
+      [seller.id],
+    ),
+    /Plus access/,
+  );
+  await assert.rejects(quote("custom", {}, true), /not accepting/);
+
   await db.exec("reset app.uid;set role anon");
   await assert.rejects(quote("delivery"), /not accepting/);
   await admin();
@@ -917,6 +988,82 @@ test("migration, publication and tenant isolation", async () => {
   assert.deepEqual(await entitlements(), { menu: false, orders: false });
   await db.exec("reset role;reset app.uid");
   assert.deepEqual(await snapshot(), baseline);
+  await admin();
+  await manage("activate", "digital", "STSTART");
+  await db.exec(`reset role; reset app.uid;
+  update menuzest_private.access set starts_at=now()-interval '15 days',expires_at=now()+interval '15 days' where restaurant_id='${seller.id}';
+  update menuzest_private.payments set verified_at=now()-interval '15 days',expires_at=now()+interval '15 days' where reference='STSTART'`);
+  const cancel = (v) =>
+    db.query("select set_plan_cancellation($1,$2)", [seller.id, v]);
+  await admin();
+  await assert.rejects(cancel(true), /owner required/);
+  await owner();
+  assert.equal((await history()).access.credit, 24.5);
+  await cancel(true);
+  assert.equal((await history()).access.cancel_at_end, true);
+  assert.deepEqual(await entitlements(), { menu: true, orders: false });
+  await cancel(false);
+  await assert.rejects(send("WRONG123", "whatsapp", 1, 100), /Invalid plan/);
+  await send("PRORATE1", "whatsapp", 1, 124.5);
+  await admin();
+  const upgradeRequest = (await queue()).find(
+    (q) => q.reference === "PRORATE1",
+  );
+  assert.equal(upgradeRequest.starter_credit, 24.5);
+  // Simulate a later approval day. The reviewed UTR keeps the submitted amount.
+  await db.exec(`reset role;reset app.uid;
+    update menuzest_private.access set starts_at=starts_at-interval '1 day',expires_at=expires_at-interval '1 day' where restaurant_id='${seller.id}';
+    update menuzest_private.payments set verified_at=verified_at-interval '1 day',expires_at=expires_at-interval '1 day' where reference='STSTART'`);
+  await admin();
+  assert.notEqual((await details()).access.credit, 24.5);
+  await review(upgradeRequest.id);
+  assert.deepEqual(await entitlements(), { menu: true, orders: true });
+  const plusEnd = (await details()).access.expires;
+  await manage("activate", "digital", "DOWN123");
+  const queued = (await details()).access;
+  assert.equal(queued.plan, "whatsapp");
+  assert.equal(queued.expires, plusEnd);
+  assert(Date.parse(queued.starter_end) > Date.parse(plusEnd));
+  assert.deepEqual(await entitlements(), { menu: true, orders: true });
+  await assert.rejects(
+    manage("activate", "digital", "DOWN234"),
+    /already scheduled/,
+  );
+  await db.exec(
+    `reset role;reset app.uid; update menuzest_private.access set starts_at=now()-interval '1 second' where restaurant_id='${seller.id}'`,
+  );
+  await owner();
+  assert.equal((await history()).access.plan, "digital");
+  assert.deepEqual(await entitlements(), { menu: true, orders: false });
+  await cancel(true);
+  await db.exec(
+    `reset role;reset app.uid; update menuzest_private.access set starts_at=now()-interval '1 month', expires_at=now()-interval '1 second' where restaurant_id='${seller.id}'`,
+  );
+  assert.deepEqual(await entitlements(), { menu: false, orders: false });
+  await db.exec("set role anon");
+  await assert.rejects(quote("delivery"), /not accepting/);
+  await admin();
+  await grant("digital", true, "now()", "null");
+  assert.equal((await details()).access.credit, 0);
+  await manage("activate", "digital", "EARLY001");
+  const firstEnd = (await details()).access.expires;
+  await manage("activate", "digital", "EARLY002");
+  const renewed = (await details()).access;
+  assert(Date.parse(renewed.expires) > Date.parse(firstEnd));
+  assert.equal(renewed.credit, 49);
+  assert(renewed.prepaid_seconds >= 28 * 86400);
+  await db.query(
+    "select manage_plan($1,'activate','whatsapp',1,100,'EARLY003')",
+    [seller.id],
+  );
+  const carried = (await details()).access;
+  assert.equal(carried.plan, "whatsapp");
+  assert.equal(
+    Date.parse(carried.starter_end) - Date.parse(carried.expires),
+    renewed.prepaid_seconds * 1000,
+  );
+  await db.exec("reset role; reset app.uid");
+  assert.deepEqual(await snapshot(), baseline);
   await db.close();
 });
 
@@ -928,6 +1075,33 @@ test("WhatsApp request details and international click-to-chat links", async () 
   );
   const { orderText, whatsappLink, estimate } = await import(
     "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+  );
+  const mixed = estimate(
+    [
+      {
+        id: "d",
+        dish_name: "Butter Chicken",
+        available: true,
+        portions: [
+          { id: "half", name: "Half plate", available: true, price: 180 },
+          { id: "full", name: "Full plate", available: true, price: 320 },
+        ],
+      },
+    ],
+    { "d:half": 2, "d:full": 1 },
+    0,
+  );
+  assert.equal(mixed.total, 680);
+  const summary = orderText(
+    { ...mixed, business: "Kitchen", currency: "INR" },
+    "pickup",
+    new FormData(),
+    false,
+    false,
+  );
+  assert(
+    summary.includes("Butter Chicken (Half plate) × 2") &&
+      summary.includes("Butter Chicken (Full plate) × 1"),
   );
   const quote = {
     business: "A & B",

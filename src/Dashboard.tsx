@@ -1,3 +1,4 @@
+import { isOrderable } from "./orders";
 import { plans } from "./site";
 import { useDashboardApp } from "./InstallApp";
 import { BackToTop } from "./shared";
@@ -152,7 +153,11 @@ function Workspace({ user }: { user: string }) {
       setProfileSection(
         params.get("section") === "appearance"
           ? "Menu appearance"
-          : "Basic information",
+          : params.get("section") === "contact"
+            ? "Contact"
+            : params.get("section") === "hours"
+              ? "Currency & hours"
+              : "Basic information",
       );
   }, [tab, params]);
   const value = params.get("filter");
@@ -221,9 +226,13 @@ function Workspace({ user }: { user: string }) {
       );
     }
     void refreshAccess();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refreshAccess();
+    }, 60000);
     window.addEventListener("focus", refreshAccess);
     return () => {
       current = false;
+      clearInterval(timer);
       window.removeEventListener("focus", refreshAccess);
     };
   }, [page, Boolean(list)]);
@@ -247,6 +256,7 @@ function Workspace({ user }: { user: string }) {
       active.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [tab, list]);
   const r = list?.find((r) => r.id === rid);
+  const needsSetup = !r;
   function updated(next: Restaurant) {
     set((prev) =>
       prev?.map((x) => (x.id === next.id ? { ...next, access: x.access } : x)),
@@ -287,7 +297,7 @@ function Workspace({ user }: { user: string }) {
   )
     return <Navigate replace to={admin ? "/dashboard/admin" : "/dashboard"} />;
   if (page === "admin" && admin) return <PlanAdmin />;
-  if (tab < 0 || (!r && [2, 3, 4].includes(tab)))
+  if (tab < 0 || (needsSetup && [2, 3, 4].includes(tab)))
     return <Navigate replace to="/dashboard" />;
   const dishes = tab === 2 && !!r;
   const navigation = (
@@ -312,7 +322,7 @@ function Workspace({ user }: { user: string }) {
         {sidebarOrder.map((i) => {
           const name = sections[i];
           const Icon = icons[i];
-          const locked = !r && [2, 3, 4].includes(i);
+          const locked = needsSetup && [2, 3, 4].includes(i);
           return (
             <Button
               aria-current={tab === i ? "page" : undefined}
@@ -335,7 +345,7 @@ function Workspace({ user }: { user: string }) {
           );
         })}
       </nav>
-      {!r && (
+      {needsSetup && (
         <p
           id="setup-hint"
           className="rounded-xl bg-orange-50 p-3 text-sm text-orange-950"
@@ -381,7 +391,7 @@ function Workspace({ user }: { user: string }) {
           tabIndex={dishes ? -1 : undefined}
           className={dishes ? "max-sm:text-2xl" : undefined}
         >
-          {!r && tab === 0 ? "Welcome to MenuPetal" : sections[tab]}
+          {needsSetup && tab === 0 ? "Welcome to MenuPetal" : sections[tab]}
         </h1>
         {admin && (
           <Link
@@ -403,6 +413,13 @@ function Workspace({ user }: { user: string }) {
           <p role="status" className="notice">
             {error || note}
           </p>
+        )}
+        {tab === 1 && r && requested && (
+          <Button asChild>
+            <Link to={"/dashboard/billing?upgrade=" + requested.id}>
+              Continue to {requested.name} billing
+            </Link>
+          </Button>
         )}
         {tab === 1 && !r && requested && (
           <p className="notice">
@@ -461,26 +478,18 @@ function Workspace({ user }: { user: string }) {
             done={(id) => {
               select(id);
               refresh();
-              if (!r && requested) {
-                go("/dashboard/billing?upgrade=" + requested.id, {
-                  replace: true,
-                });
-                say(
-                  "Business Portfolio saved. Review your " +
-                    requested.name +
-                    " payment details below.",
-                );
-                return;
+              if (!r) {
+                setProfileSection("Basic information");
+                window.scrollTo(0, 0);
               }
-              if (!r) navigate(0);
               say(
                 r
                   ? "Business portfolio saved."
-                  : "Your draft is ready. Start by adding a category.",
+                  : "Business basics saved. Add your description, branding, contact details and hours below.",
               );
             }}
           />
-        ) : !r ? (
+        ) : needsSetup ? (
           <section className="card max-w-2xl space-y-5">
             <h2>Set up your first menu</h2>
             <p>
@@ -764,7 +773,7 @@ function Manage({
     if (term && !item.dish_name.toLowerCase().includes(term)) return false;
     if (filter === "all") return true;
     if (filter === "hidden") return !visible.has(item);
-    return visible.has(item) && item.available === (filter === "available");
+    return visible.has(item) && isOrderable(item) === (filter === "available");
   });
   const groups = m.categories
     .map((category) => ({

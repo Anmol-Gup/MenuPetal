@@ -35,7 +35,7 @@ export function ReviewSettings({
   );
   const missingLink = valid && !message.includes(url.trim());
   return (
-    <section className="border-t pt-5 space-y-3">
+    <section className="card space-y-3">
       <h2>Google reviews</h2>
       <label className="block">
         <input
@@ -82,7 +82,7 @@ export function ReviewSettings({
           <div className="flex gap-4 items-center flex-wrap">
             {valid && (
               <a
-                className="underline"
+                className="inline-flex min-h-11 items-center rounded-xl border px-4 text-sm font-semibold text-orange-800 hover:bg-orange-50"
                 target="_blank"
                 rel="noopener noreferrer"
                 href={url.trim()}

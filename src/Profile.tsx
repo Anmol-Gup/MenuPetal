@@ -381,7 +381,7 @@ export default function Profile({
       setSnapshot({
         ...r,
         ...orderingFields(f, {}, r),
-        ordering_enabled: ordering && (!r.access || canOrder(r.access)),
+        ordering_enabled: ordering && canOrder(r.access),
         business_description: field("business_description"),
         name: field("name") || r.name,
         tagline: field("tagline"),
@@ -468,10 +468,10 @@ export default function Profile({
               <LoaderCircle className="motion-safe:animate-spin" />
               Saving…
             </>
-          ) : r ? (
-            "Save changes"
+          ) : !r ? (
+            "Continue to business details"
           ) : (
-            "Create my menu"
+            "Save changes"
           )}
         </Button>
         {appearanceOpen && (
@@ -874,7 +874,7 @@ export default function Profile({
                 </div>
               )}
             </section>
-            <section hidden={panel !== "Ordering"} className="card space-y-4">
+            <section hidden={panel !== "Ordering"} className="space-y-4">
               <OrderingSettings
                 r={r}
                 enabled={ordering}
