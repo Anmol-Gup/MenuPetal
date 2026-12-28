@@ -1,0 +1,16 @@
+{
+  "id": "/dashboard",
+  "name": "MenuPetal",
+  "short_name": "MenuPetal",
+  "description": "Manage your digital menus and MenuPetal plans.",
+  "start_url": "/dashboard?launch=app",
+  "scope": "/dashboard",
+  "display": "standalone",
+  "background_color": "#faf9f7",
+  "theme_color": "#c2410c",
+  "icons": [
+    { "src": "/petal-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/petal-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/petal-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

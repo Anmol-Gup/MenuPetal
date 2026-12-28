@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Copy, Download, RefreshCw } from "lucide-react";
 import { Button } from "./shared";
-import { publicUrl, type Restaurant, message } from "./data";
+import { permanentUrl, type Restaurant, message } from "./data";
 import { generate } from "./generate";
 async function poster(name: string, png: string, file: string) {
   const { jsPDF } = await import("jspdf");
@@ -51,24 +51,26 @@ export function Preview({ url }: { url: string }) {
   return src ? <img src={src} alt="Scan to open the sample menu" /> : null;
 }
 export default function QR({ r }: { r: Restaurant }) {
-  const url = publicUrl(r.slug),
+  const url = permanentUrl(r.id),
     file = r.slug + "-qr";
   const [size, resize] = useState(1600),
     [version, retry] = useState(0),
+    [generationFailed, setGenerationFailed] = useState(false),
     [png, set] = useState(""),
     [note, say] = useState(""),
     [busy, wait] = useState(false);
   useEffect(() => {
     let current = true;
     set("");
+    setGenerationFailed(false);
     say("");
     if (url)
       generate(url, size)
         .then((x) => {
           if (current) set(x);
         })
-        .catch((e) => {
-          if (current) say(message(e));
+        .catch(() => {
+          if (current) setGenerationFailed(true);
         });
     return () => {
       current = false;
@@ -115,8 +117,16 @@ export default function QR({ r }: { r: Restaurant }) {
               src={png}
               alt={"Menu QR for " + r.name}
             />
+          ) : generationFailed ? (
+            <div>
+              <p role="alert">Couldn’t generate the QR code.</p>
+              <Button variant="ghost" onClick={() => retry((n) => n + 1)}>
+                <RefreshCw aria-hidden />
+                Retry
+              </Button>
+            </div>
           ) : (
-            !note && <span>Generating QR…</span>
+            <span role="status">Generating QR…</span>
           )}
           <a className="underline select-all" href={url}>
             {url}
@@ -153,10 +163,6 @@ export default function QR({ r }: { r: Restaurant }) {
               Download PDF
             </Button>
           </div>
-          <Button variant="ghost" onClick={() => retry(version + 1)}>
-            <RefreshCw />
-            Regenerate QR
-          </Button>
           <p role="status">{note}</p>
         </>
       ) : (
@@ -166,7 +172,8 @@ export default function QR({ r }: { r: Restaurant }) {
         </p>
       )}
       <small>
-        Changing your slug may stop previously printed QR codes from working.
+        This permanent link uses your restaurant ID. You can change your menu
+        slug without reprinting this QR code.
       </small>
     </section>
   );

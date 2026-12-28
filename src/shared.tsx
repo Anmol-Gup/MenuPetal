@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { ScanLine } from "lucide-react";
+import { ArrowUp, ScanLine } from "lucide-react";
 import { Link } from "react-router-dom";
 import { db } from "./data";
-export { Button } from "./components/ui/button";
+import { Button } from "./components/ui/button";
+export { Button };
 export function Brand() {
   return (
     <Link
@@ -10,7 +11,7 @@ export function Brand() {
       className="flex gap-2 items-center font-bold text-xl tracking-tight"
     >
       <ScanLine size={34} className="bg-orange-600 text-white rounded-xl p-1" />
-      MenuZest
+      MenuPetal
     </Link>
   );
 }
@@ -24,12 +25,12 @@ export function Busy() {
     </div>
   );
 }
-export function Photo({ path }: { path?: string }) {
-  const [src, set] = useState("");
+export function usePhotoUrl(path?: string, resolved = false) {
+  const [src, set] = useState<string | null>("");
   useEffect(() => {
     set("");
     if (!path) return;
-    if (path.startsWith("https://")) {
+    if (resolved || path.startsWith("blob:") || path.startsWith("https://")) {
       set(path);
       return;
     }
@@ -38,18 +39,38 @@ export function Photo({ path }: { path?: string }) {
       .from("menu-media")
       .createSignedUrl(path, 3600)
       .then(({ data }) => {
-        if (current) set(data?.signedUrl || "");
+        if (current) set(data?.signedUrl || null);
       });
     return () => {
       current = false;
     };
-  }, [path]);
+  }, [path, resolved]);
+  return [src, set] as const;
+}
+
+export function Photo({
+  path,
+  cover,
+  dish,
+}: {
+  path?: string;
+  cover?: boolean;
+  dish?: boolean;
+}) {
+  const [src, set] = usePhotoUrl(path, dish);
   return src ? (
     <img
-      loading="lazy"
+      loading={dish ? "lazy" : "eager"}
+      decoding="async"
       alt=""
       referrerPolicy="no-referrer"
-      className="w-20 sm:w-28 aspect-square rounded-2xl object-cover shrink-0"
+      className={
+        cover
+          ? "w-full aspect-[3/1] rounded-2xl object-cover mb-5"
+          : dish
+            ? "size-20 rounded-xl object-cover shrink-0"
+            : "w-20 aspect-square rounded-2xl object-cover shrink-0"
+      }
       src={src}
       onError={() => set("")}
     />
@@ -57,7 +78,7 @@ export function Photo({ path }: { path?: string }) {
 }
 export function useTitle(
   title: string,
-  description = "Create a digital restaurant menu with MenuZest.",
+  description = "Create a digital restaurant menu with MenuPetal.",
 ) {
   useEffect(() => {
     document.title = title;
@@ -76,4 +97,46 @@ export function useTitle(
       document.head.append(tag);
     }
   }, [title, description]);
+}
+
+export function BackToTop({
+  target = ".dish-workspace h1",
+}: {
+  target?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    function update() {
+      setVisible(window.scrollY > 500);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(document.body);
+    window.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", update);
+    };
+  }, []);
+  return visible ? (
+    <Button
+      type="button"
+      variant="outline"
+      aria-label="Back to top"
+      className="fixed bottom-4 right-4 z-10 size-12 p-0 rounded-full shadow-lg text-orange-800"
+      onClick={() => {
+        document
+          .querySelector<HTMLElement>(target)
+          ?.focus({ preventScroll: true });
+        window.scrollTo({
+          top: 0,
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+        });
+      }}
+    >
+      <ArrowUp aria-hidden />
+    </Button>
+  ) : null;
 }

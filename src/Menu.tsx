@@ -1,15 +1,38 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
-import { RefreshCw, Search } from "lucide-react";
+import { canOrder } from "./billingUtils";
+import { estimate, type Cart } from "./orders";
+import { Quantity } from "./Quantity";
+import { fontUrl } from "./menuFonts";
+import { useDishPhotos } from "./useDishPhotos";
+import { MenuNavigation } from "./MenuNavigation";
+import { menuTheme, defaults } from "./menuTheme";
+import { previewKey, visibleDishes } from "./publication";
+import { lazy, Suspense, useState, useEffect, useMemo } from "react";
+import { Link, useParams } from "react-router-dom";
+import {
+  RefreshCw,
+  ShoppingBag,
+  Search,
+  MapPin,
+  Clock,
+  LockKeyhole,
+  Utensils,
+  CookingPot,
+  Check,
+  X,
+  ScanLine,
+} from "lucide-react";
 import {
   db,
+  week,
+  dailyHours,
   setup,
   loadMenu,
   message,
   type Restaurant,
   type Menu,
 } from "./data";
-import { Button, Photo, Busy, useTitle, Brand } from "./shared";
+import { MenuContacts } from "./MenuContacts";
+import { Button, Photo, useTitle } from "./shared";
 export const sample: Restaurant = {
   id: "example",
   name: "Basil & Bloom",
@@ -51,8 +74,30 @@ export const demo: Menu = {
     available: i !== 3,
   })),
 };
-export default function PublicMenu({ example = false }: { example?: boolean }) {
-  const { slug } = useParams();
+export default function PublicMenu({
+  example = false,
+  preview = false,
+}: {
+  example?: boolean;
+  preview?: boolean;
+}) {
+  const { slug, restaurantId } = useParams();
+  return (
+    <MenuPage
+      key={JSON.stringify([slug, restaurantId, preview, example])}
+      example={example}
+      preview={preview}
+    />
+  );
+}
+function MenuPage({
+  example,
+  preview,
+}: {
+  example: boolean;
+  preview: boolean;
+}) {
+  const { slug, restaurantId } = useParams();
   const [data, set] = useState<{ r: Restaurant; m: Menu }>(),
     [error, fail] = useState(""),
     [rev, refresh] = useState(0);
@@ -60,187 +105,580 @@ export default function PublicMenu({ example = false }: { example?: boolean }) {
     let current = true;
     set(undefined);
     fail("");
+    let owner: string | undefined;
+    const subscription = preview
+      ? db?.auth.onAuthStateChange((event, session) => {
+          if (event === "SIGNED_OUT" || (owner && session?.user.id !== owner)) {
+            current = false;
+            set(undefined);
+            fail("Sign in to preview your menu.");
+          }
+        }).data.subscription
+      : undefined;
     async function read() {
       if (example) return { r: sample, m: demo };
       if (!db) throw Error(setup);
-      const { data: r, error } = await db
-        .from("restaurants")
-        .select("*")
-        .eq("slug", slug)
-        .eq("published", true)
-        .maybeSingle();
-      if (error) throw error;
-      if (!r)
+      if (preview) {
+        const {
+          data: { user },
+        } = await db.auth.getUser();
+        if (!user) throw Error("Sign in to preview your menu.");
+        owner = user.id;
+        const { data: r } = await db
+          .from("restaurants")
+          .select("*")
+          .eq("owner_id", user.id)
+          .eq("id", restaurantId)
+          .maybeSingle()
+          .throwOnError();
+        if (!r || r.owner_id !== owner)
+          throw Error("This preview is unavailable.");
+        if (r.ordering_enabled) {
+          const { data, error } = await db.rpc("my_menu_access");
+          const grant = data?.plans?.[r.id];
+          if (error || (grant && !canOrder(grant))) r.ordering_enabled = false;
+        }
+        return { r, m: await loadMenu(r.id, true) };
+      }
+      const lookup = (field: string, value: string) =>
+        db!
+          .from("restaurants")
+          .select("*")
+          .eq(field, value)
+          .eq("published", true)
+          .maybeSingle()
+          .throwOnError();
+      let { data: r } = restaurantId
+        ? await lookup("id", restaurantId)
+        : await lookup("slug", slug!);
+      if (!r && slug) {
+        const { data: alias } = await db
+          .from("restaurant_slugs")
+          .select("restaurant_id")
+          .eq("slug", slug)
+          .maybeSingle()
+          .throwOnError();
+        if (alias) r = (await lookup("id", alias.restaurant_id)).data;
+      }
+      // An owner can still read expired records under RLS for editing.
+      if (
+        r &&
+        (await db.auth.getSession()).data.session?.user.id === r.owner_id
+      ) {
+        const access = await db.rpc("has_menu_access", {
+          rid: r.id,
+          ordering: false,
+        });
+        if (access.data !== true)
+          throw Error(
+            "This menu is offline. Check your plan in Overview or use private preview.",
+          );
+      }
+      if (!r?.published)
         throw Error(
           "This menu is unavailable. Check the link or ask the restaurant if it has been published.",
         );
+      if (r.ordering_enabled) {
+        const entitlement = await db.rpc("has_menu_access", {
+          rid: r.id,
+          ordering: true,
+        });
+        if (entitlement.data !== true) r.ordering_enabled = false;
+      }
       return { r, m: await loadMenu(r.id, true) };
     }
     read()
       .then((x) => {
-        if (current) set(x);
+        if (current) {
+          set(x);
+          if (preview && visibleDishes(x.m).length) {
+            try {
+              localStorage.setItem(previewKey(x.r.id), "yes");
+            } catch {
+              /* Private browsing may disable storage. */
+            }
+          }
+        }
       })
       .catch((e) => {
         if (current) fail(message(e));
       });
     return () => {
       current = false;
+      subscription?.unsubscribe();
     };
-  }, [slug, rev, example]);
+  }, [slug, restaurantId, rev, example, preview]);
+  useTitle(
+    data ? data.r.name + " • Menu" : "Menu",
+    data?.r.tagline ||
+      (data ? "Explore the menu at " + data.r.name : "Restaurant menu"),
+  );
   return error ? (
-    <section className="wrap card">
-      <p role="alert">{error}</p>
-      <Button onClick={() => refresh(rev + 1)}>Try again</Button>
-    </section>
+    <main className="mx-auto max-w-md px-4 py-12">
+      <section className="card space-y-4 text-center">
+        <h1>Menu unavailable</h1>
+        <p role="alert">{error}</p>
+        <Button onClick={() => refresh(rev + 1)}>Try again</Button>
+      </section>
+    </main>
   ) : data ? (
-    <View {...data} reload={() => refresh(rev + 1)} />
+    <MenuView {...data} preview={preview} reload={() => refresh(rev + 1)} />
   ) : (
-    <Busy />
+    <main
+      role="status"
+      className="mx-auto max-w-[480px] min-h-screen bg-white p-4 space-y-5 motion-safe:animate-pulse"
+    >
+      <span className="sr-only">Loading menu…</span>
+      <div className="h-36 bg-stone-100 rounded-xl" />
+      <div className="mx-auto h-7 w-2/3 rounded bg-stone-100" />
+      <div className="h-12 rounded-xl bg-stone-100" />
+      {[1, 2, 3, 4].map((n) => (
+        <div
+          key={n}
+          className="flex justify-between items-center border-t pt-4"
+        >
+          <div className="space-y-3 w-3/5">
+            {["w-3/4", "w-full", "w-1/3"].map((w) => (
+              <div key={w} className={"rounded bg-stone-100 h-4 " + w} />
+            ))}
+          </div>
+          <div className="size-20 rounded-xl bg-stone-100" />
+        </div>
+      ))}
+    </main>
   );
 }
-function View({
+function Hours({ r }: { r: Restaurant }) {
+  const daily = dailyHours(r.opening_hours);
+  if (!r.open_24_hours && !Object.keys(r.opening_hours || {}).length)
+    return null;
+  const zone = r.time_zone ? " (" + r.time_zone + ")" : "";
+  const icon = <Clock size={15} className="inline-block mr-1" aria-hidden />;
+  if (r.open_24_hours || daily)
+    return (
+      <span>
+        {icon}
+        {r.open_24_hours
+          ? "Open 24 hours every day" + zone
+          : "Every day · " + daily?.join(" – ") + zone}
+      </span>
+    );
+  return (
+    <details className="w-full max-w-xs border-none">
+      <summary className="py-1 text-stone-700">
+        {icon}Opening hours{zone}
+      </summary>
+      <dl className="rounded-xl bg-stone-50 px-4 py-2">
+        {week.map((day) => (
+          <div key={day} className="flex justify-between gap-2 py-1">
+            <dt>{day}</dt>
+            <dd>{r.opening_hours?.[day]?.join(" – ") || "Closed"}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+function DietMark({ diet }: { diet: string }) {
+  if (diet === "Non-Veg")
+    return (
+      <span
+        aria-hidden
+        className="inline-block border-x-[6px] border-x-transparent border-b-[11px] border-b-red-700"
+      />
+    );
+  return (
+    <span
+      aria-hidden
+      className={
+        "inline-block size-2.5 rounded-full " +
+        (diet === "Veg"
+          ? "bg-green-700"
+          : diet === "Egg"
+            ? "bg-amber-600"
+            : "bg-stone-500")
+      }
+    />
+  );
+}
+
+const OrderDialog = lazy(() => import("./OrderDialog"));
+export function MenuView({
+  embedded = false,
   r,
   m,
   reload,
+  preview,
 }: {
   r: Restaurant;
   m: Menu;
+  embedded?: boolean;
   reload: () => void;
+  preview: boolean;
 }) {
-  useTitle(r.name + " • Menu", r.tagline || "Explore the menu at " + r.name);
+  const location = [r.address, r.city, r.state, r.postal_code];
+  const address = [...location, location.some(Boolean) ? r.country : null]
+    .filter(Boolean)
+    .join(", ");
+  const appearance = { ...defaults, ...r.menu_appearance };
+  const stylesheet = fontUrl(appearance.font);
+  const Root = embedded ? "div" : "main";
   const [q, search] = useState(""),
-    [diet, filter] = useState("All"),
-    [cat, choose] = useState("");
+    [diet, filter] = useState("All");
   const price = new Intl.NumberFormat(undefined, {
     style: "currency",
     currency: r.currency_code,
     minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
   });
-  const groups = m.categories
-    .filter((c) => !cat || cat === c.id)
-    .map((c) => ({
-      ...c,
-      dishes: m.items.filter(
-        (i) =>
-          i.category_id === c.id &&
-          (diet === "All" || diet === i.diet_label) &&
-          (i.dish_name + " " + (i.description || ""))
-            .toLowerCase()
-            .includes(q.trim().toLowerCase()),
-      ),
-    }))
-    .filter((c) => c.dishes.length);
+  const dishes = useMemo(() => visibleDishes(m), [m]);
+  const [cart, setCart] = useState<Cart>({});
+  const [dialog, open] = useState<"cart" | "custom" | null>(null);
+  const hasCart = !!(r.pickup_enabled || r.delivery_enabled);
+  const ordering = !!(
+    r.ordering_enabled &&
+    r.order_whatsapp &&
+    (hasCart || r.custom_orders)
+  );
+  const bill = estimate(dishes, cart, 0);
+  const count = bill.lines.reduce((total, line) => total + line.quantity, 0);
+  function change(id: string, n: number) {
+    setCart((prev) => {
+      const next = { ...prev };
+      if (n <= 0) delete next[id];
+      else next[id] = Math.min(99, n);
+      return next;
+    });
+  }
+  const photos = useDishPhotos(appearance.images ? dishes : []);
+  const term = q.trim().toLowerCase();
+  const filtered = Boolean(q || diet !== "All");
+  function clear() {
+    search("");
+    filter("All");
+  }
+  const byCategory = new Map<string, Menu["items"]>();
+  for (const dish of dishes) {
+    if (diet !== "All" && diet !== dish.diet_label) continue;
+    if (
+      term &&
+      !(dish.dish_name + " " + (dish.description || ""))
+        .toLowerCase()
+        .includes(term)
+    )
+      continue;
+    const list = byCategory.get(dish.category_id) || [];
+    list.push(dish);
+    byCategory.set(dish.category_id, list);
+  }
+  const groups = m.categories.flatMap((c) => {
+    const matches = byCategory.get(c.id);
+    return matches ? [{ ...c, dishes: matches }] : [];
+  });
   return (
-    <main
-      className="max-w-2xl mx-auto bg-white min-h-screen border-t-8 p-5 sm:p-9"
-      style={{ borderTopColor: r.theme_color }}
+    <Root
+      data-cart={(ordering && hasCart && count > 0) || undefined}
+      data-layout={appearance.layout}
+      tabIndex={-1}
+      className="restaurant-menu mx-auto flex flex-col min-h-dvh max-w-[480px] bg-white px-4 outline-none"
+      style={menuTheme(r.theme_color, appearance)}
     >
-      <header className="grid gap-2 justify-items-center text-center relative">
-        <Button
-          className="absolute right-0 top-0"
-          aria-label="Refresh menu"
-          variant="ghost"
-          onClick={reload}
-        >
-          <RefreshCw />
-        </Button>
-        <Photo path={r.logo_url} />
-        <h1 className="px-10">{r.name}</h1>
-        <p>{r.tagline}</p>
-        <small>{r.address}</small>
-      </header>
-      <div className="relative my-4">
-        <Search className="absolute left-3 top-3" />
-        <input
-          style={{ paddingLeft: 42 }}
-          placeholder="Search dishes"
-          aria-label="Search dishes"
-          value={q}
-          onChange={(e) => search(e.target.value)}
-        />
-      </div>
-      <div className="flex gap-1">
-        {["All", "Veg", "Non-Veg"].map((v) => (
+      {stylesheet && (
+        <link rel="stylesheet" href={stylesheet} referrerPolicy="no-referrer" />
+      )}
+      {preview && !r.published && (
+        <div className="flex items-center justify-center gap-2 bg-orange-100 text-orange-900 font-semibold py-3 text-sm -mx-4">
+          <LockKeyhole size={16} aria-hidden />
+          Private Preview · Draft
+        </div>
+      )}
+      <header className="menu-header -mx-4 text-center">
+        {appearance.cover && <Photo path={r.cover_url} cover />}
+        <div className="relative px-4 pt-5 grid gap-1 justify-items-center">
           <Button
-            key={v}
-            aria-pressed={v === diet}
-            variant={v === diet ? "default" : "outline"}
-            onClick={() => filter(v)}
-          >
-            {v}
-          </Button>
-        ))}
-      </div>
-      <nav className="flex overflow-auto my-3">
-        {[{ id: "", name: "All categories" }, ...m.categories].map((c) => (
-          <Button
+            type="button"
+            className="absolute right-1 top-3 p-3"
+            aria-label="Refresh menu"
             variant="ghost"
-            className={"shrink-0 " + (cat === c.id ? "bg-orange-100" : "")}
-            key={c.id}
-            aria-pressed={cat === c.id}
-            onClick={() => choose(c.id)}
+            onClick={reload}
           >
-            {c.name}
+            <RefreshCw />
           </Button>
-        ))}
-      </nav>
+          {appearance.logo && <Photo path={r.logo_url} />}
+          <h1 className="px-7 text-[1.7rem]">{r.name}</h1>
+          {r.tagline && <p>{r.tagline}</p>}
+          {r.business_description && (
+            <p className="text-sm whitespace-pre-line">
+              {r.business_description}
+            </p>
+          )}
+          {!!r.cuisines?.length && (
+            <p className="text-sm font-semibold text-orange-800">
+              {r.cuisines.join(" · ")}
+            </p>
+          )}
+        </div>
+        <div className="grid justify-items-center gap-1 text-sm mt-2 px-4 text-stone-600">
+          {address && (
+            <address className="not-italic">
+              <MapPin className="inline-block mr-1" size={15} aria-hidden />
+              {address}
+            </address>
+          )}
+          <Hours r={r} />
+        </div>
+      </header>
+      {ordering && (
+        <div className="text-center mt-4 space-y-2">
+          <p className="text-sm">
+            {[
+              r.pickup_enabled && "Takeaway",
+              r.delivery_enabled &&
+                "Delivery estimate " + price.format(r.delivery_fee || 0),
+              hasCart &&
+                !!r.minimum_order &&
+                "Min. " + price.format(r.minimum_order),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {r.custom_orders && (
+            <Button
+              type="button"
+              variant="outline"
+              className="text-orange-800"
+              onClick={() => open("custom")}
+            >
+              Request Custom Order
+            </Button>
+          )}
+        </div>
+      )}
+      {dishes.length > 0 && (
+        <div className="mt-5 space-y-3">
+          <div className="relative">
+            <Search
+              className="absolute left-3 top-3.5 text-stone-500"
+              size={19}
+              aria-hidden
+            />
+            <input
+              className="px-10"
+              onKeyDown={(e) => {
+                if (embedded && e.key === "Enter") e.preventDefault();
+              }}
+              placeholder="Search dishes"
+              aria-label="Search dishes"
+              value={q}
+              onChange={(e) => search(e.target.value)}
+            />
+            {q && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="absolute top-0 right-0 p-3"
+                aria-label="Clear search"
+                onClick={() => search("")}
+              >
+                <X />
+              </Button>
+            )}
+          </div>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Diet filters"
+          >
+            {["All", "Veg", "Non-Veg"].map((v) => (
+              <Button
+                type="button"
+                key={v}
+                aria-pressed={v === diet}
+                variant="outline"
+                className={
+                  "flex-1 whitespace-nowrap px-2 py-2.5 gap-1.5 " +
+                  (v === diet ? "menu-selected border-transparent" : "")
+                }
+                onClick={() => filter(v)}
+              >
+                {v === diet ? (
+                  <Check aria-hidden />
+                ) : (
+                  v !== "All" && <DietMark diet={v} />
+                )}
+                {v}
+              </Button>
+            ))}
+            {filtered && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-orange-800 w-full py-1"
+                onClick={clear}
+              >
+                Clear filters
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {groups.length > 0 && (
+        <MenuNavigation groups={groups} embedded={embedded} />
+      )}
       {!groups.length && (
-        <p>
-          {q || cat || diet !== "All"
-            ? "No dishes match these filters."
-            : "No dishes to show yet."}
-        </p>
+        <section
+          role="status"
+          className="text-center grid justify-items-center gap-3 py-12"
+        >
+          <Utensils
+            size={44}
+            className="rounded-xl p-2 bg-orange-50 text-orange-700"
+            aria-hidden
+          />
+          {dishes.length ? (
+            <>
+              <h2 className="text-xl">No matching dishes</h2>
+              <p>Try another search or clear your filters.</p>
+              <Button type="button" variant="outline" onClick={clear}>
+                Show all dishes
+              </Button>
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl">No dishes to show yet</h2>
+              {preview && !r.published ? (
+                <>
+                  <p>Add a dish to a visible category to see it here.</p>
+                  <Button asChild>
+                    <Link to="/dashboard/menu">Go to Menu Management</Link>
+                  </Button>
+                </>
+              ) : (
+                <p>
+                  Please check back soon or ask the restaurant for today’s menu.
+                </p>
+              )}
+            </>
+          )}
+        </section>
       )}
       {groups.map((c) => (
-        <section key={c.id} className="mt-8">
-          <h2>{c.name}</h2>
-          <p>{c.description}</p>
-          {c.dishes.map((i) => (
-            <article
-              key={i.id}
-              className="flex gap-3 items-center border-b py-5"
-            >
-              <div className="grow">
-                <small
-                  className={
-                    i.diet_label === "Veg"
-                      ? "text-green-700"
-                      : "text-orange-800"
-                  }
-                >
-                  ● {i.diet_label}
-                </small>{" "}
-                {!i.available && (
-                  <strong className="text-xs text-red-700">SOLD OUT</strong>
+        <section
+          key={c.id}
+          tabIndex={-1}
+          id={"group-" + c.id}
+          aria-label={c.name}
+          className="pt-5 outline-none"
+        >
+          <div>
+            <h2 className="text-2xl">
+              {c.name}{" "}
+              <span className="inline-block rounded-full bg-orange-100 text-orange-900 text-sm px-2 align-middle">
+                {c.dishes.length}
+              </span>
+            </h2>
+            {c.description && <p className="text-sm mt-1">{c.description}</p>}
+          </div>
+          <div className="menu-dishes">
+            {c.dishes.map((i) => (
+              <article
+                key={i.id}
+                className="flex items-center gap-3 py-3 border-b last:border-0"
+              >
+                <div className="min-w-0 grow space-y-1">
+                  <h3 className="text-[17px] leading-snug">
+                    <span className="mr-2" title={i.diet_label}>
+                      <DietMark diet={i.diet_label} />
+                      <span className="sr-only">{i.diet_label} · </span>
+                    </span>
+                    {i.dish_name}
+                  </h3>
+                  {appearance.descriptions && i.description && (
+                    <p className="text-sm leading-snug">{i.description}</p>
+                  )}
+                  <div className="font-bold tabular-nums flex flex-wrap gap-2 items-center">
+                    {price.format(i.price)}
+                    {!i.available && (
+                      <strong className="bg-red-50 text-red-800 text-xs px-2 py-1 rounded-md">
+                        SOLD OUT
+                      </strong>
+                    )}
+                  </div>
+                  {ordering && hasCart && i.available && (
+                    <div className="pt-1">
+                      <Quantity
+                        name={i.dish_name}
+                        count={cart[i.id] || 0}
+                        change={(n) => change(i.id, n)}
+                      />
+                    </div>
+                  )}
+                </div>
+                {appearance.images && (
+                  <div
+                    className="dish-photo grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-orange-50"
+                    aria-hidden="true"
+                  >
+                    <CookingPot
+                      className="text-orange-800 opacity-60"
+                      size={32}
+                      strokeWidth={1.5}
+                    />
+                    {i.image_url && (
+                      <Photo
+                        path={
+                          i.image_url.startsWith("https://")
+                            ? i.image_url
+                            : photos.get(i.image_url)
+                        }
+                        dish
+                      />
+                    )}
+                  </div>
                 )}
-                <h3>{i.dish_name}</h3>
-                <p className="text-sm mb-2">{i.description}</p>
-                <b>{price.format(i.price)}</b>
-              </div>
-              <Photo path={i.image_url} />
-            </article>
-          ))}
+              </article>
+            ))}
+          </div>
         </section>
       ))}
-      <footer className="grid gap-3 py-10 justify-items-center">
-        {r.phone && <a href={"tel:" + r.phone}>{r.phone}</a>}
-        {r.email && <a href={"mailto:" + r.email}>{r.email}</a>}
-        {Object.entries({
-          Website: r.website_url,
-          Instagram: r.instagram_url,
-          Facebook: r.facebook_url,
-        }).map(
-          ([label, url]) =>
-            url &&
-            /^https:\/\//.test(url) && (
-              <a key={label} href={url}>
-                {label}
-              </a>
-            ),
-        )}
-        <Brand />
+      <footer className="mt-auto pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
+        <hr className="mb-4" />
+        <MenuContacts r={r} />
+        <Link
+          className="inline-flex items-center gap-1 text-xs text-stone-600 py-3"
+          to="/"
+        >
+          <ScanLine aria-hidden />
+          Powered by MenuPetal
+        </Link>
       </footer>
-    </main>
+      {ordering && hasCart && count > 0 && (
+        <div className="sticky bottom-0 z-20 pt-2 pb-[max(.75rem,env(safe-area-inset-bottom))] bg-[var(--menu-bg)]">
+          <button
+            type="button"
+            className="menu-selected flex flex-wrap items-center justify-between gap-2 w-full rounded-xl p-3 font-semibold shadow-lg"
+            onClick={() => open("cart")}
+          >
+            <span className="inline-flex items-center gap-2">
+              <ShoppingBag aria-hidden />
+              View cart ({count})
+            </span>
+            <span>{price.format(bill.subtotal)}</span>
+          </button>
+        </div>
+      )}
+      {ordering && dialog && (
+        <Suspense fallback={<span role="status">Loading request…</span>}>
+          <OrderDialog
+            r={r}
+            dishes={dishes}
+            cart={cart}
+            custom={dialog === "custom"}
+            change={change}
+            close={() => open(null)}
+            preview={preview || embedded || !r.published}
+          />
+        </Suspense>
+      )}
+    </Root>
   );
 }

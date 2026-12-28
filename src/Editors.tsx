@@ -1,59 +1,23 @@
+import { ArrowLeft } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import {
-  db,
-  message,
-  upload,
-  diets,
-  type Category,
-  type Dish,
-  type Restaurant,
-} from "./data";
-import { Button, Photo } from "./shared";
+import { db, message, upload, diets, type Category, type Dish } from "./data";
+import { DishStatus, statusFields } from "./DishStatus";
+import { ImageField, type Asset } from "./ImageField";
+import { Button } from "./shared";
 
 function value(f: FormData, key: string) {
   return String(f.get(key) ?? "").trim() || null;
 }
-function link(f: FormData, key: string) {
-  const url = value(f, key);
-  if (!url) return null;
-  try {
-    if (url.startsWith("https://") && !/\s/.test(url) && new URL(url).hostname)
-      return url;
-  } catch {}
-  throw Error("Enter a valid HTTPS link.");
-}
-function ImageField({ path }: { path?: string }) {
-  return (
-    <div>
-      <Photo path={path} />
-      <label>
-        Upload image (PNG, JPEG or WebP, max 2 MB)
-        <input
-          name="photo"
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-        />
-      </label>
-      {path && !path.startsWith("https://") && (
-        <label>
-          <input type="checkbox" name="remove" />
-          Remove current image
-        </label>
-      )}
-    </div>
-  );
-}
-async function image(f: FormData, id: string, path?: string) {
-  const file = f.get("photo") as File;
-  if (file?.size) return upload(id, file);
-  return f.has("remove") ? null : path || null;
-}
 function Editor({
   children,
+  checking,
+  compact,
   onSave,
   cancel,
 }: {
   children: React.ReactNode;
+  checking: boolean;
+  compact?: boolean;
   onSave: (f: FormData) => Promise<void>;
   cancel?: () => void;
 }) {
@@ -61,6 +25,7 @@ function Editor({
     [busy, wait] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (checking || busy) return;
     wait(true);
     fail("");
     try {
@@ -72,12 +37,14 @@ function Editor({
     }
   }
   return (
-    <form className="card" onSubmit={submit}>
+    <form className={compact ? "" : "card"} onSubmit={submit}>
       <fieldset disabled={busy} className="grid gap-4 min-w-0">
         {children}
         <p role="alert">{error}</p>
         <div className="flex gap-2">
-          <Button>{busy ? "Saving…" : "Save changes"}</Button>
+          <Button disabled={checking}>
+            {busy ? "Saving…" : "Save changes"}
+          </Button>
           {cancel && (
             <Button type="button" variant="outline" onClick={cancel}>
               Cancel
@@ -88,172 +55,71 @@ function Editor({
     </form>
   );
 }
-export function Profile({
-  r,
-  done,
-}: {
-  r?: Restaurant;
-  done: (id: string) => void;
-}) {
-  async function save(f: FormData) {
-    const slug = value(f, "slug");
-    if (
-      r &&
-      slug !== r.slug &&
-      !confirm(
-        "Changing this slug may break previously printed QR codes. Continue and print new codes?",
-      )
-    )
-      return;
-    const fields = {
-      name: value(f, "name"),
-      slug,
-      tagline: value(f, "tagline"),
-      address: value(f, "address"),
-      phone: value(f, "phone"),
-      email: value(f, "email"),
-      website_url: link(f, "website_url"),
-      instagram_url: link(f, "instagram_url"),
-      facebook_url: link(f, "facebook_url"),
-      currency_code: value(f, "currency_code"),
-      theme_color: value(f, "theme_color"),
-      published: f.has("published"),
-      logo_url: r ? await image(f, r.id, r.logo_url) : null,
-    };
-    const table = db!.from("restaurants");
-    const { data, error } = await (
-      r ? table.update(fields).eq("id", r.id) : table.insert(fields)
-    )
-      .select("id")
-      .single();
-    if (error)
-      throw error.code === "23505"
-        ? Error("That slug is taken. Try another.")
-        : error;
-    done(data.id);
-  }
-  return (
-    <Editor onSave={save}>
-      <label>
-        Restaurant name
-        <input
-          required
-          pattern=".*\S.*"
-          name="name"
-          maxLength={80}
-          defaultValue={r?.name}
-        />
-      </label>
-      <label>
-        Menu slug · /menu/
-        <input
-          required
-          name="slug"
-          pattern="[a-z0-9]+(-[a-z0-9]+)*"
-          placeholder="the-spice-kitchen"
-          minLength={3}
-          maxLength={64}
-          defaultValue={r?.slug}
-        />
-      </label>
-      <small>
-        Use 3–64 lowercase letters, numbers and single hyphens. Changing this
-        link may break printed QR codes.
-      </small>
-      {r ? (
-        <>
-          <h3>Restaurant logo</h3>
-          <ImageField path={r.logo_url} />
-        </>
-      ) : (
-        <small>Save the restaurant first to upload a logo.</small>
-      )}
-      {(
-        [
-          "tagline",
-          "address",
-          "phone",
-          "email",
-          "website_url",
-          "instagram_url",
-          "facebook_url",
-        ] as const
-      ).map((k) => (
-        <label key={k} className="capitalize">
-          {k.replace("_", " ")}
-          <input
-            type={k.endsWith("url") ? "url" : k === "email" ? "email" : "text"}
-            name={k}
-            defaultValue={r?.[k] ?? ""}
-          />
-        </label>
-      ))}
-      <label>
-        Theme color
-        <input
-          type="color"
-          name="theme_color"
-          defaultValue={r?.theme_color || "#c44408"}
-        />
-      </label>
-      <label>
-        Currency (ISO code)
-        <input
-          name="currency_code"
-          required
-          pattern="[A-Z]{3}"
-          defaultValue={r?.currency_code || "INR"}
-        />
-      </label>
-      <label>
-        <input type="checkbox" name="published" defaultChecked={r?.published} />
-        Published · visible to everyone
-      </label>
-    </Editor>
-  );
-}
 export function Entry({
   rid,
   categories,
+  items = [],
   dish,
+  suggestion,
   row,
   done,
   cancel,
 }: {
   rid: string;
   categories: Category[];
+  items?: Dish[];
   dish: boolean;
+  suggestion?: string;
   row?: Dish | Category;
   done: () => void;
   cancel: () => void;
 }) {
   const item = row && "dish_name" in row ? row : undefined;
+  const [photo, setPhoto] = useState<Asset>(item?.image_url || null);
+  const [checks, check] = useState(0);
   async function save(f: FormData) {
-    const common = {
-      restaurant_id: rid,
-      description: value(f, "description"),
-      sort_order: Number(f.get("sort_order")),
-      active: f.has("active"),
-    };
-    const url = link(f, "image_url");
+    const name = value(f, "name");
+    if (!name) throw Error("Enter a name.");
+    if (
+      !dish &&
+      categories.some(
+        (c) =>
+          c.id !== row?.id &&
+          c.name.trim().toLowerCase() === name.toLowerCase(),
+      )
+    )
+      throw Error("This category name is already in use.");
+    const category = value(f, "category_id");
+    const common = { restaurant_id: rid, description: value(f, "description") };
     const fields = dish
       ? {
           ...common,
-          dish_name: value(f, "name"),
+          dish_name: name,
+          category_id: category,
           price: value(f, "price"),
-          available: f.has("available"),
-          category_id: value(f, "category_id"),
           diet_label: value(f, "diet_label"),
-          image_url: await image(
-            f,
-            rid,
-            url ||
-              (item?.image_url?.startsWith("https://")
-                ? undefined
-                : item?.image_url),
-          ),
+          ...statusFields(String(f.get("status")), item),
+          ...(item?.category_id === category
+            ? {}
+            : {
+                sort_order:
+                  items.reduce(
+                    (last, i) =>
+                      i.category_id === category
+                        ? Math.max(last, i.sort_order)
+                        : last,
+                    0,
+                  ) + 1,
+              }),
+          image_url: photo instanceof File ? await upload(rid, photo) : photo,
         }
-      : { ...common, name: value(f, "name") };
+      : {
+          ...common,
+          name,
+          active: f.has("active"),
+          sort_order:
+            row?.sort_order ?? (categories.at(-1)?.sort_order ?? 0) + 1,
+        };
     const table = db!.from(dish ? "menu_items" : "categories");
     const { error } = await (
       row
@@ -267,7 +133,18 @@ export function Entry({
     done();
   }
   return (
-    <Editor onSave={save} cancel={cancel}>
+    <Editor checking={checks > 0} compact={!dish} onSave={save} cancel={cancel}>
+      {dish && cancel && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="justify-self-start min-h-11 px-2 text-orange-800"
+          onClick={cancel}
+        >
+          <ArrowLeft aria-hidden />
+          Back to dishes
+        </Button>
+      )}
       <label>
         {dish ? "Dish" : "Category"} name
         <input
@@ -275,7 +152,9 @@ export function Entry({
           pattern=".*\S.*"
           name="name"
           maxLength={80}
-          defaultValue={row && ("name" in row ? row.name : row.dish_name)}
+          defaultValue={
+            row ? ("name" in row ? row.name : row.dish_name) : suggestion
+          }
         />
       </label>
       <label>
@@ -318,44 +197,36 @@ export function Entry({
               ))}
             </select>
           </label>
+          <ImageField
+            label="Dish image (optional)"
+            value={photo}
+            onChange={setPhoto}
+            onCheck={(n) => check((prev) => prev + n)}
+          />
+          <small>
+            JPG, JPEG, PNG or WebP up to 2 MB. Choose another file to replace
+            the image.
+          </small>
           <label>
-            Image URL (HTTPS)
-            <input
-              type="url"
-              name="image_url"
-              defaultValue={
-                item?.image_url?.startsWith("https://") ? item.image_url : ""
-              }
-            />
+            Dish status
+            <DishStatus item={item} />
           </label>
-          <ImageField path={item?.image_url} />
-          <label>
-            <input
-              type="checkbox"
-              name="available"
-              defaultChecked={item?.available ?? true}
-            />
-            Available
-          </label>
+          <small>
+            Sold Out keeps the dish on the menu with a label. Hidden removes it
+            from the public menu.
+          </small>
         </>
       )}
-      <label>
-        Sort order (lowest first)
-        <input
-          type="number"
-          required
-          name="sort_order"
-          defaultValue={row?.sort_order ?? 0}
-        />
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          name="active"
-          defaultChecked={row?.active ?? true}
-        />
-        Active
-      </label>
+      {!dish && (
+        <label>
+          <input
+            type="checkbox"
+            name="active"
+            defaultChecked={row?.active ?? true}
+          />
+          Show on public menu
+        </label>
+      )}
     </Editor>
   );
 }

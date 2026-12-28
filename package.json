@@ -1,5 +1,5 @@
 {
-  "name": "qr_menu",
+  "name": "menupetal",
   "version": "1.0.0",
   "scripts": {
     "test": "node tests/app.mjs",
@@ -11,12 +11,17 @@
   "author": "",
   "description": "",
   "dependencies": {
+    "@fontsource-variable/baloo-2": "^6.0.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/playfair-display": "^6.0.0",
+    "@fontsource-variable/roboto-slab": "^6.0.0",
     "@radix-ui/react-slot": "^1.5.4",
     "@supabase/supabase-js": "^2.89.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "countries-and-timezones": "^3.13.0",
     "jspdf": "^4.2.1",
+    "libphonenumber-js": "^1.13.19",
     "lucide-react": "^1.96.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

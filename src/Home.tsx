@@ -1,5 +1,13 @@
+import { useEffect, useState } from "react";
+import { contact, freePlan, plans, rupees, policies } from "./site";
 import { Link } from "react-router-dom";
 import {
+  Check,
+  CircleCheck,
+  ChevronDown,
+  Mail,
+  MessageCircle,
+  Globe,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
@@ -7,43 +15,153 @@ import {
   Leaf,
   ListFilter,
   ScanLine,
-  Smartphone,
+  Palette,
+  Star,
   ToggleRight,
   Utensils,
 } from "lucide-react";
-import { Brand, Button, useTitle } from "./shared";
+import { Brand, Button, useTitle, BackToTop } from "./shared";
 import { sample, demo } from "./Menu";
 import { Preview } from "./QR";
+import { estimate, methods, orderText, type Method } from "./orders";
 import { publicUrl } from "./data";
 const features = [
-  [ScanLine, "Digital QR menu", "One scan opens your menu in the browser."],
+  [
+    ScanLine,
+    "One QR code",
+    "Guests scan at the table or open your link from social media. They can browse without an app or account.",
+  ],
   [
     BookOpen,
-    "Easy menu management",
-    "Edit dishes, descriptions and prices from your dashboard.",
+    "Your menu, your order",
+    "Group dishes into categories, drag them into place and add photos, descriptions and prices.",
   ],
   [
     ToggleRight,
-    "Availability updates",
-    "Mark dishes sold out. Guests see changes on refresh.",
+    "Sold out today?",
+    "Mark a dish sold out or hide a whole category. Guests see your changes when they refresh.",
   ],
-  [Leaf, "Diet labels", "Distinguish veg, non-veg, egg and other dishes."],
+  [
+    Palette,
+    "Your own look",
+    "Add a logo and cover photo. Try different colours, fonts and layouts in a live preview.",
+  ],
   [
     ListFilter,
-    "Search and filters",
-    "Help guests find a dish by name, ingredients or category.",
+    "Quick search",
+    "Guests can search by dish name or description and jump between categories.",
+  ],
+  [
+    Leaf,
+    "Dietary preferences",
+    "Label dishes as veg, non-veg, egg or other. Guests can filter for veg or non-veg dishes.",
   ],
   [
     Download,
-    "Downloadable QR codes",
-    "Save a high-resolution PNG or an A4 poster.",
+    "Ready to print",
+    "Download a QR code as a PNG or print an A4 poster. Keep the same code when prices change.",
   ],
   [
-    Smartphone,
-    "Mobile-friendly design",
-    "No app or customer account required.",
+    Star,
+    "Google reviews",
+    "Add your Google review link, personalise a thank-you message and copy it to share after serving a customer.",
   ],
 ] as const;
+
+const examples = {
+  pickup:
+    "Collect a name and phone number. Confirm availability and send payment instructions before you start preparing the order.",
+  delivery:
+    "Set a minimum order and an estimated delivery charge. Customers share their address and phone in WhatsApp, where you agree on the final cost and timing.",
+  custom:
+    "Collect the occasion, size, date and special requests. Customers can attach a reference photo in WhatsApp. You decide the price.",
+};
+function OrderingExample() {
+  const [method, select] = useState<Method>("pickup");
+  const custom = method === "custom";
+  const details = new FormData();
+  if (method !== "delivery") {
+    details.set("customer", "Asha");
+    details.set("phone", "[Customer’s number]");
+  }
+  if (custom) {
+    details.set("occasion", "Birthday cake");
+    details.set("size", "1 kg");
+    details.set("details", "Chocolate with strawberries");
+    details.set("when", "[Requested date and time]");
+  }
+  const message = orderText(
+    {
+      business: sample.name,
+      phone: "",
+      currency: sample.currency_code,
+      zone: "Asia/Kolkata",
+      address: null,
+      ...estimate(
+        demo.items,
+        { "0": 1, "5": 2 },
+        method === "delivery" ? 40 : 0,
+      ),
+    },
+    method,
+    details,
+    custom,
+    false,
+  );
+  return (
+    <section
+      id="ordering"
+      className="wrap blockpad grid gap-8 lg:grid-cols-2 items-center"
+      aria-labelledby="ordering-heading"
+    >
+      <div>
+        <div className="kicker">
+          <MessageCircle aria-hidden /> Plus
+        </div>
+        <h2 id="ordering-heading">See what arrives in your WhatsApp chat</h2>
+        <p className="mt-4">
+          Choose which requests to accept. Customers can review their cart,
+          change quantities and send you a ready-made message, or ask for a
+          custom quote.
+        </p>
+        <div
+          className="flex gap-2 flex-wrap mt-6"
+          role="group"
+          aria-label="Example order type"
+        >
+          {(["pickup", "delivery", "custom"] as const).map((key) => (
+            <Button
+              key={key}
+              variant={method === key ? "default" : "outline"}
+              aria-pressed={method === key}
+              onClick={() => select(key)}
+            >
+              {methods[key]}
+            </Button>
+          ))}
+        </div>
+        <p className="mt-4" aria-live="polite">
+          {examples[method]}
+        </p>
+      </div>
+      <div className="rounded-3xl bg-orange-50 p-4 sm:p-7">
+        <div className="card">
+          <div className="kicker">
+            Sample {methods[method].toLowerCase()} request
+          </div>
+          <p className="whitespace-pre-line text-sm leading-relaxed">
+            {message}
+          </p>
+        </div>
+        <p className="mt-4 text-sm">
+          Customers review the pre-filled message and tap Send in WhatsApp. They
+          can also copy and paste it into the chat. You confirm each request and
+          handle payment directly.
+        </p>
+      </div>
+    </section>
+  );
+}
 function Plate({ index }: { index: number }) {
   return (
     <svg viewBox="0 0 100 100" className="w-16 shrink-0 rounded-xl" aria-hidden>
@@ -143,25 +261,314 @@ function Phone() {
     </div>
   );
 }
-const policies = {
-  About:
-    "MenuZest helps food businesses publish digital menus. Guests browse directly in their browser.",
-  "Privacy Policy":
-    "We use account details to sign owners in and store restaurant information and images with Supabase. Published menus and contact details are public. Session data is stored in your browser. Contact us to request correction or deletion.",
-  "Terms and Conditions":
-    "Publish only content you have rights to use. Restaurant owners are responsible for accurate prices, availability, diet labels and allergen information. Confirm allergies directly with the restaurant.",
-  "Refund Policy":
-    "This site does not collect payments. Contact us for written refund terms before accepting a founding offer.",
-};
+function Pricing() {
+  return (
+    <section id="pricing" className="wrap">
+      <div className="rounded-3xl bg-orange-50 px-4 py-8 sm:p-10">
+        <div className="text-center">
+          <div className="kicker justify-center">Launch pricing</div>
+          <h2>Simple pricing for your business</h2>
+          <p className="mt-3">
+            Create and preview for free. Choose a plan when you’re ready to
+            publish.
+          </p>
+        </div>
+        <ul
+          aria-label="Included with both paid plans"
+          className="mx-auto mt-6 grid max-w-4xl gap-3 rounded-2xl border border-orange-200 bg-white px-4 py-4 font-semibold sm:grid-cols-2 lg:flex lg:flex-wrap lg:justify-center lg:gap-x-6"
+        >
+          {[
+            "No setup fees",
+            "Zero order commission",
+            "Hosting and storage included",
+            "Maintenance included",
+          ].map((benefit) => (
+            <li key={benefit} className="flex items-center gap-2">
+              <CircleCheck
+                size={19}
+                aria-hidden
+                className="shrink-0 text-orange-700"
+              />
+              {benefit}
+            </li>
+          ))}
+        </ul>
+        <div className="grid lg:grid-cols-3 gap-5 my-6" aria-live="polite">
+          {[freePlan, ...plans].map((plan) => (
+            <article
+              className={
+                "card flex flex-col gap-4 " +
+                (plan.id === "whatsapp" ? "border-orange-400" : "")
+              }
+              key={plan.id}
+            >
+              <div>
+                <h3 className="text-xl">{plan.name}</h3>
+                <p className="mt-1 text-sm">
+                  {plan.id === "free"
+                    ? "Build and preview your menu before publishing."
+                    : plan.id === "digital"
+                      ? "For restaurants and cafés where guests order with staff."
+                      : "For sellers who take orders and enquiries in chat."}
+                </p>
+              </div>
+              <div>
+                <strong className="text-4xl tracking-tight">
+                  {rupees(plan.month)}
+                </strong>{" "}
+                / month
+              </div>
+              <ul className="space-y-3 mb-2">
+                {plan.features.map((feature) => (
+                  <li className="flex gap-2" key={feature}>
+                    <Check aria-hidden className="shrink-0 text-orange-700" />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+              <Button asChild className="mt-auto" variant="default">
+                <Link to="/register">
+                  {plan.id === "free"
+                    ? "Start for free"
+                    : "Create a free draft"}{" "}
+                  <ArrowRight />
+                </Link>
+              </Button>
+            </article>
+          ))}
+        </div>
+        <section
+          aria-labelledby="activation-heading"
+          className="mx-auto max-w-4xl rounded-2xl border border-orange-200 bg-orange-100/70 p-5 sm:p-7"
+        >
+          <h3 id="activation-heading" className="text-2xl">
+            How do I activate a paid plan?
+          </h3>
+          <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              [
+                "Choose your plan",
+                "Open Billing & Plan in your dashboard and select Starter or Plus.",
+              ],
+              [
+                "Request payment details",
+                "Message us on WhatsApp or email us for our UPI ID or payment QR code.",
+              ],
+              [
+                "Complete your payment",
+                "Pay with any UPI app, then send us your payment screenshot or transaction ID.",
+              ],
+              [
+                "Get activated",
+                "We’ll verify your payment and activate your plan. You can then publish your menu.",
+              ],
+            ].map(([title, step], index) => (
+              <li key={title} className="flex gap-3 lg:flex-col">
+                <span
+                  aria-hidden
+                  className="grid size-8 shrink-0 place-items-center rounded-full bg-white font-bold text-orange-800"
+                >
+                  {index + 1}
+                </span>
+                <div>
+                  <strong>{title}</strong>
+                  <p className="mt-1 text-sm">{step}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-orange-200 pt-5">
+            <strong>
+              No automatic deductions. No hidden charges. Renew only when you
+              choose.
+            </strong>
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Button asChild>
+                {contact.salesWhatsapp ? (
+                  <a
+                    href={
+                      "https://wa.me/" +
+                      contact.salesWhatsapp +
+                      "?text=" +
+                      encodeURIComponent(
+                        "Hi MenuPetal, I’d like to activate a monthly plan. Could you share the UPI payment details?",
+                      )
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle aria-hidden className="size-5 shrink-0" />
+                    Contact us on WhatsApp
+                  </a>
+                ) : (
+                  <a href="#contact">Contact our team</a>
+                )}
+              </Button>
+              <Button asChild>
+                <a
+                  href={
+                    "mailto:" +
+                    contact.email +
+                    "?subject=" +
+                    encodeURIComponent("MenuPetal plan activation") +
+                    "&body=" +
+                    encodeURIComponent(
+                      "Hi MenuPetal, please send me the UPI payment details to activate my plan.",
+                    )
+                  }
+                >
+                  <Mail aria-hidden />
+                  Email support
+                </a>
+              </Button>
+            </div>
+            <p className="text-sm">
+              Already paid? Check your activation status under{" "}
+              <Link className="font-semibold underline" to="/dashboard/billing">
+                Billing &amp; Plan
+              </Link>{" "}
+              in your dashboard.
+            </p>
+          </div>
+        </section>
+      </div>
+    </section>
+  );
+}
+function Contact() {
+  const channels = [
+    [
+      MessageCircle,
+      "WhatsApp support",
+      contact.whatsapp.replace(/^91(\d{5})(\d{5})$/, "91 $1 $2"),
+      "https://wa.me/",
+    ],
+    [Mail, "Email support", contact.email, "mailto:"],
+  ] as const;
+  return (
+    <section
+      id="contact"
+      tabIndex={-1}
+      aria-labelledby="contact-heading"
+      className="bg-orange-50/60 border-y border-orange-100 focus:outline-none"
+    >
+      <div className="wrap blockpad grid gap-7 lg:grid-cols-[1fr_1.15fr] lg:gap-14 items-center">
+        <div>
+          <div className="kicker">Contact us</div>
+          <h2 id="contact-heading" className="max-w-md text-balance">
+            Need help getting started?
+          </h2>
+          <p className="mt-3 max-w-md">
+            We can help you choose a plan, publish your menu or set up WhatsApp
+            ordering.
+          </p>
+          <div className="mt-6 text-sm">
+            <p className="font-semibold text-stone-800">{contact.company}</p>
+            {contact.website && (
+              <a
+                className="inline-flex items-center gap-1.5 min-h-11 text-orange-800 font-semibold hover:underline"
+                href={contact.website}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Globe size={16} aria-hidden />
+                {new URL(contact.website).hostname}
+                <ArrowUpRight size={16} aria-hidden />
+              </a>
+            )}
+          </div>
+        </div>
+        <div className="card min-w-0 divide-y">
+          {channels.map(
+            ([Icon, label, value, prefix]) =>
+              value && (
+                <a
+                  key={label}
+                  href={prefix + value.replaceAll(" ", "")}
+                  className="group grid grid-cols-[auto_1fr_auto] items-center gap-3 sm:gap-4 py-5 first:pt-1 last:pb-1 focus-visible:outline-orange-700 focus-visible:outline-offset-4"
+                >
+                  <span className="grid place-items-center rounded-2xl bg-orange-50 text-orange-700 size-10 sm:size-12 group-hover:bg-orange-100">
+                    <Icon aria-hidden size={22} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-bold group-hover:text-orange-800">
+                      {label}
+                    </span>
+                    <span className="block text-sm sm:text-base text-stone-600 mt-1 group-hover:underline">
+                      {Icon === Mail ? value.split("@")[0] + "@" : "+" + value}
+                      {Icon === Mail && (
+                        <>
+                          <wbr />
+                          {value.split("@")[1]}
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <ArrowUpRight
+                    className="text-orange-700"
+                    size={19}
+                    aria-hidden
+                  />
+                </a>
+              ),
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+function Footer() {
+  return (
+    <footer className="py-5">
+      <div className="wrap grid gap-8 md:grid-cols-[2fr_1fr_1fr]">
+        <div>
+          <Brand />
+          <p className="my-3 max-w-xs">
+            Share a QR menu with your guests and take order requests on
+            WhatsApp.
+          </p>
+          <small>
+            © {new Date().getFullYear()} {contact.company || "MenuPetal"}
+          </small>
+        </div>
+        <nav aria-label="Product" className="grid gap-2 content-start">
+          <h3>Product</h3>
+          <a href="#features">Features</a>
+          <a href="#ordering">WhatsApp</a>
+          <a href="#how">How it works</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <nav aria-label="Legal" className="grid gap-2 content-start">
+          <h3>Legal</h3>
+          {policies.map((p) => (
+            <a key={p.path} href={p.path}>
+              {p.title}
+            </a>
+          ))}
+        </nav>
+      </div>
+    </footer>
+  );
+}
 export default function Home() {
-  useTitle("MenuZest • Digital restaurant menus");
-  const contact = import.meta.env.VITE_CONTACT_EMAIL;
+  useTitle("MenuPetal • QR menus & WhatsApp ordering");
+  useEffect(() => {
+    if (location.hash)
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
   return (
     <div className="bg-white">
-      <header className="wrap flex flex-wrap gap-3 items-center justify-between">
+      <header
+        id="page-top"
+        tabIndex={-1}
+        className="outline-none wrap flex flex-wrap gap-3 items-center justify-between"
+      >
         <Brand />
-        <nav className="hidden md:flex gap-7 text-sm font-semibold">
+        <nav className="hidden lg:flex gap-6 text-sm font-semibold">
           <a href="#features">Features</a>
+          <a href="#ordering">WhatsApp</a>
           <a href="#how">How it works</a>
           <a href="#pricing">Pricing</a>
         </nav>
@@ -178,37 +585,43 @@ export default function Home() {
         <section className="wrap grid lg:grid-cols-2 gap-8 items-center hero">
           <div>
             <div className="kicker">
-              <Utensils /> For restaurants, cafés & bakeries
+              <Utensils /> For restaurants, cafés, home bakers & cloud kitchens
             </div>
             <h1>
-              Your Restaurant Menu,{" "}
-              <span className="text-orange-600">Just One Scan Away.</span>
+              Share your menu.{" "}
+              <span className="text-orange-600">Take orders on WhatsApp.</span>
             </h1>
             <p className="text-lg max-w-md">
-              Give guests a menu they can open on their phone. Update dishes,
-              prices and availability without reprinting a single page.
+              Print one QR code for your tables or share a link online. Update
+              dishes anytime and add WhatsApp ordering when you’re ready.
             </p>
             <div className="flex flex-wrap gap-3 mt-7">
               <Button asChild>
                 <Link to="/register">
-                  Create Your Digital Menu <ArrowRight />
+                  Create a free menu draft <ArrowRight />
                 </Link>
               </Button>
               <Button variant="outline" asChild>
-                <Link to="/demo">See Demo</Link>
+                <Link to="/demo">See menu demo</Link>
               </Button>
             </div>
+            <p className="mt-4 text-sm">
+              Preview for free. Publish from {rupees(plans[0].month)}/month.{" "}
+              <a className="underline text-orange-800" href="#pricing">
+                Compare plans
+              </a>
+            </p>
           </div>
           <Phone />
         </section>
         <section id="features" className="bg-orange-50/60">
           <div className="wrap blockpad">
-            <div className="kicker">Features</div>
-            <h2>From the kitchen to the table</h2>
+            <div className="kicker">Included in both paid plans</div>
+            <h2>Keep your menu up to date</h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-7">
               {features.map(([Icon, title, desc]) => (
                 <article key={title} className="card">
-                  <Icon className="text-orange-600 mb-4" />
+                  <Icon aria-hidden className="text-orange-600 mb-4" />
                   <h3>{title}</h3>
                   <p>{desc}</p>
                 </article>
@@ -216,68 +629,86 @@ export default function Home() {
             </div>
           </div>
         </section>
-        <section id="how" className="wrap blockpad">
+        <OrderingExample />
+        <section id="how" className="wrap blockpad border-t">
           <h2>How it works</h2>
           <div className="grid sm:grid-cols-4 gap-6 mt-8">
             {[
-              "Create your restaurant profile",
-              "Add your menu and publish",
-              "Download your QR code",
-              "Display it in your restaurant",
-            ].map((s, i) => (
-              <h3 key={s}>
+              [
+                "Create a free account",
+                "Add your business name, logo, contact details and opening hours.",
+              ],
+              [
+                "Build your menu",
+                "Add categories and dishes, then check the private preview on your phone.",
+              ],
+              [
+                "Activate a plan",
+                "Pay by UPI in Billing & Plan and submit your reference for manual verification.",
+              ],
+              [
+                "Publish and share",
+                "Publish from Overview, then print your QR code or share your menu link online.",
+              ],
+            ].map(([title, body], i) => (
+              <div key={title}>
                 <span className="kicker">0{i + 1}</span>
-                {s}
-              </h3>
+                <h3>{title}</h3>
+                <p className="mt-2">{body}</p>
+              </div>
             ))}
           </div>
         </section>
-        <section id="pricing" className="wrap">
-          <div className="rounded-3xl bg-orange-100 p-8 sm:p-14">
-            <div className="kicker">Pricing</div>
-            <h2>Founding customer offer</h2>
-            <p className="my-4">
-              One-time price ·{" "}
-              {import.meta.env.VITE_FOUNDING_PRICE || "Available on request"}
-            </p>
-            <Button asChild>
-              <a href={contact ? "mailto:" + contact : "/register"}>
-                {contact ? "Ask about the offer" : "Get Started"}
-              </a>
-            </Button>
-          </div>
-        </section>
-        <section className="wrap blockpad">
-          <h2>Frequently asked questions</h2>
+        <Pricing />
+        <section id="faq" className="wrap blockpad">
+          <h2>Frequently Asked Questions</h2>
           {Object.entries({
-            "Do guests need an app?":
-              "No. Scan with the phone camera and tap the link.",
-            "Do I need to reprint when prices change?":
-              "No. Keep your domain and menu slug unchanged.",
-            "Can I manage several locations?":
-              "Yes. Create a restaurant with a separate menu and QR code for each location.",
-          }).map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
+            "Do customers need an app or account to view my menu?":
+              "No. Customers scan your QR code with their phone camera and open the published menu in their browser.",
+            "Which plan should I choose?":
+              "Start with Free for a private preview. Choose Starter if guests browse and order with your staff. Choose Plus for a cart, takeaway, delivery or custom requests. You can enable each option separately.",
+            "What can I do for free?":
+              "Create an account, build your menu and try different designs in private preview. Activate a plan when you’re ready to make the menu public.",
+            "How do I download and print my QR code?":
+              "Open My QR Code in your dashboard. Download the A4 PDF for printing or the PNG for your own table cards and signs.",
+            "Can I update my menu without reprinting the QR code?":
+              "Yes. You can edit dishes, change prices or mark items as sold out. Customers see changes when they refresh. Codes from My QR Code keep working even if you change your menu slug.",
+            "How do customers pay for food?":
+              "You agree on payment with the customer in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
+            "Can I accept custom requests without a shopping cart?":
+              "Yes. On the WhatsApp plan, enable custom requests and leave takeaway and delivery off. Customers can ask about cakes, bulk orders or catering without seeing an automatic price.",
+            "How do subscriptions and renewals work?":
+              "Plans renew monthly by manual payment. Open Billing & Plan for UPI details. We verify each payment manually. If your plan expires, the public menu goes offline, but you can still edit it. Renew to restore access with the same QR code.",
+          }).map(([q, a], index) => (
+            <details key={q} className="group">
+              <summary className="flex items-center justify-between gap-4 py-5 hover:text-orange-800 focus-visible:outline-orange-700">
+                <span>
+                  {index + 1}. {q}
+                </span>
+                <ChevronDown
+                  aria-hidden
+                  className="shrink-0 text-orange-700 motion-safe:transition-transform group-open:rotate-180"
+                />
+              </summary>
+              <p className="pb-5 max-w-3xl">{a}</p>
             </details>
           ))}
         </section>
+        <section className="wrap !pt-0 !pb-14 text-center">
+          <h2>Ready to build your menu?</h2>
+          <p className="mt-2 mb-5">
+            Start with a free draft and preview it before you pay.
+          </p>
+          <Button asChild>
+            <Link to="/register">
+              Create my menu <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </section>
+        <Contact />
       </main>
-      <footer className="wrap border-t">
-        <Brand />
-        {Object.entries(policies).map(([k, v]) => (
-          <details key={k}>
-            <summary>{k}</summary>
-            <p>{v}</p>
-          </details>
-        ))}
-        {contact ? (
-          <a href={"mailto:" + contact}>Contact</a>
-        ) : (
-          <p>Contact · enquiries are closed until launch.</p>
-        )}
-      </footer>
+      <Footer />
+      <BackToTop target="#page-top" />
     </div>
   );
 }

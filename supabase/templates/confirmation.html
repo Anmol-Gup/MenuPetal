@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verify your MenuPetal email</title>
+  <style>
+    @media only screen and (max-width: 480px) {
+      .content { padding: 26px 20px !important; }
+      .action { display: block !important; text-align: center; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#faf8f5;font-family:Arial,Helvetica,sans-serif;color:#221f1c">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">Confirm your email to finish setting up your restaurant menu.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#faf8f5">
+    <tr><td align="center" style="padding:36px 12px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;table-layout:fixed">
+        <tr><td align="center" style="padding-bottom:22px">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td aria-hidden="true" align="center" width="34" height="34" bgcolor="#d94808" style="border-radius:10px;font:bold 21px Arial,sans-serif;color:#ffffff">M</td>
+            <td style="padding-left:9px;font:bold 23px Arial,sans-serif;letter-spacing:-1px;color:#221f1c">MenuPetal</td>
+          </tr></table>
+        </td></tr>
+        <tr><td class="content" bgcolor="#ffffff" style="padding:38px;border:1px solid #ede4da;border-radius:20px;font:16px/25px Arial,Helvetica,sans-serif;color:#514a44">
+          <p style="margin:0 0 10px;color:#ae3908;font-size:13px;font-weight:bold;letter-spacing:1px;text-transform:uppercase">Welcome to MenuPetal</p>
+          <h1 style="margin:0 0 16px;font-size:28px;line-height:34px;letter-spacing:-0.8px;color:#221f1c">Verify your email</h1>
+          <p style="margin:0 0 24px">You’re one step away from creating your digital menu. Confirm your email address to open your dashboard and start adding dishes.</p>
+          <a class="action" href="{{ .ConfirmationURL }}" style="display:inline-block;background-color:#c2410c;color:#ffffff;border:solid #c2410c;border-width:14px 23px;border-radius:12px;font:bold 16px/20px Arial,sans-serif;text-decoration:none">Verify email address</a>
+          <p style="margin:26px 0 6px;padding-top:20px;border-top:1px solid #ede4da;font-size:14px;line-height:21px">If the button doesn’t work, copy this link into your browser.</p>
+          <a href="{{ .ConfirmationURL }}" style="font-size:13px;line-height:19px;color:#aa380a;word-break:break-all;overflow-wrap:anywhere">{{ .ConfirmationURL }}</a>
+          <p style="margin:22px 0 0;font-size:14px;line-height:21px;color:#645d56">If you didn’t create a MenuPetal account, you can ignore this email.</p>
+        </td></tr>
+        <tr><td align="center" style="padding:22px 8px 0;color:#645d56;font:13px/22px Arial,sans-serif">
+          Need help? <a href="mailto:contact.agbusinesssolutions@gmail.com" style="color:#aa380a">Contact support</a><br>
+          AG Enterprises &amp; Technologies (OPC) Pvt. Ltd.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

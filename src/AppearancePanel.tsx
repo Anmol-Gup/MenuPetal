@@ -1,0 +1,259 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUp, Check, Smartphone } from "lucide-react";
+import { FontPicker } from "./FontPicker";
+import { layouts, themes, type Appearance } from "./menuTheme";
+import { loadMenu, type Restaurant, type Menu } from "./data";
+import { MenuView } from "./Menu";
+import { Button } from "./shared";
+import type { Asset } from "./ImageField";
+
+function useAsset(asset: Asset) {
+  const [url, set] = useState<string>();
+  useEffect(() => {
+    if (!(asset instanceof File)) return;
+    const src = URL.createObjectURL(asset);
+    set(src);
+    return () => URL.revokeObjectURL(src);
+  }, [asset]);
+  return asset instanceof File ? url : asset || undefined;
+}
+
+export type Design = Appearance & { primary: string };
+export function AppearancePanel({
+  restaurant,
+  logo,
+  cover,
+  value,
+  change,
+  children,
+}: {
+  restaurant: Restaurant;
+  logo: Asset;
+  cover: Asset;
+  value: Design;
+  change: (next: Design) => void;
+  children: ReactNode;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const [showTop, setShowTop] = useState(false);
+  function backToTop() {
+    const el = viewport.current;
+    el?.querySelector<HTMLElement>(".restaurant-menu")?.focus({
+      preventScroll: true,
+    });
+    el?.scrollTo({
+      top: 0,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
+  const [menu, setMenu] = useState<Menu>();
+  const [error, fail] = useState(false);
+  const [revision, reload] = useState(0);
+  const logo_url = useAsset(logo);
+  const cover_url = useAsset(cover);
+  useEffect(() => {
+    let current = true;
+    fail(false);
+    loadMenu(restaurant.id, true)
+      .then((m) => {
+        if (current) setMenu(m);
+      })
+      .catch(() => {
+        if (current) fail(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [restaurant.id, revision]);
+  const patch = (next: Partial<Design>) => change({ ...value, ...next });
+  const { primary, ...settings } = value;
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,43%)]">
+      <section className="card @container min-w-0 space-y-5">
+        <div>
+          <h2>Menu appearance</h2>
+          <p className="mt-2 text-sm">
+            Customize what guests see when they scan your QR code.
+          </p>
+        </div>
+        <div>
+          <h3 className="mb-3">Theme presets</h3>
+          <div className="grid gap-2 grid-cols-2 @min-[26rem]:grid-cols-3">
+            {themes.map(([name, accent, background]) => {
+              const selected =
+                primary.toLowerCase() === accent &&
+                settings.background.toLowerCase() === background;
+              return (
+                <button
+                  type="button"
+                  key={name}
+                  aria-pressed={selected}
+                  onClick={() => patch({ primary: accent, background })}
+                  style={
+                    selected
+                      ? {
+                          borderColor: accent,
+                          boxShadow: "inset 0 0 0 1px " + accent,
+                        }
+                      : undefined
+                  }
+                  className="rounded-xl border flex items-center gap-1 @min-[26rem]:gap-2 py-4 px-1 @min-[26rem]:px-2 text-sm font-semibold hover:bg-stone-50"
+                >
+                  <span className="flex -space-x-1">
+                    {[accent, background].map((color, i) => (
+                      <span
+                        key={i}
+                        style={{ backgroundColor: color }}
+                        className="size-4 @min-[26rem]:size-5 border rounded-md"
+                      />
+                    ))}
+                  </span>
+                  {name}
+                  {selected && <Check aria-hidden className="ml-auto" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
+          {(
+            [
+              ["primary", "Primary color"],
+              ["background", "Background"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <span className="relative flex items-center mt-1.5">
+                <input
+                  type="color"
+                  className="cursor-pointer appearance-color"
+                  value={value[key]}
+                  onChange={(e) => patch({ [key]: e.target.value })}
+                />
+                <span
+                  aria-hidden
+                  className="absolute left-14 pointer-events-none font-normal"
+                >
+                  {value[key].toUpperCase()}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
+          <FontPicker value={value.font} change={(font) => patch({ font })} />
+          <label>
+            Menu layout
+            <select
+              value={value.layout}
+              onChange={(e) =>
+                patch({ layout: e.target.value as Appearance["layout"] })
+              }
+            >
+              {layouts.map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="grid @min-[22rem]:grid-cols-2 gap-x-2 border-t pt-3">
+          {(
+            [
+              ["images", "Dish images"],
+              ["descriptions", "Descriptions"],
+              ["logo", "Restaurant logo"],
+              ["cover", "Cover image"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="switch"
+              aria-checked={value[key]}
+              onClick={() => patch({ [key]: !value[key] })}
+              className="flex items-center min-h-11 gap-2 text-sm font-medium"
+            >
+              <span
+                aria-hidden
+                className={
+                  "w-10 p-0.5 rounded-full " +
+                  (value[key] ? "bg-orange-700" : "bg-stone-400")
+                }
+              >
+                <span
+                  className={
+                    "block size-5 rounded-full bg-white " +
+                    (value[key] ? "ml-auto" : "")
+                  }
+                />
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
+        {children}
+      </section>
+      <section className="min-w-0 rounded-2xl border bg-white shadow-sm p-2 sm:p-4">
+        <h2 className="flex items-center text-xl gap-2 mb-4">
+          <Smartphone aria-hidden /> Live preview
+        </h2>
+        <div className="relative mx-auto max-w-[430px]">
+          <div
+            ref={viewport}
+            onScroll={(e) =>
+              setShowTop(
+                e.currentTarget.scrollTop >
+                  Math.min(240, e.currentTarget.clientHeight / 2),
+              )
+            }
+            className="appearance-viewport relative rounded-2xl border overflow-auto overscroll-contain max-h-[min(78dvh,800px)]"
+          >
+            {error ? (
+              <div role="alert" className="p-4">
+                Couldn’t load the menu.{" "}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => reload(revision + 1)}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : menu ? (
+              <MenuView
+                r={{
+                  ...restaurant,
+                  theme_color: primary,
+                  menu_appearance: settings,
+                  logo_url,
+                  cover_url,
+                }}
+                m={menu}
+                embedded
+                preview={false}
+                reload={() => reload(revision + 1)}
+              />
+            ) : (
+              <p role="status" className="p-5">
+                Loading menu…
+              </p>
+            )}
+          </div>
+          {showTop && (
+            <button
+              type="button"
+              aria-label="Back to top"
+              onClick={backToTop}
+              className="absolute bottom-4 right-5 z-20 grid size-11 place-items-center rounded-full bg-white border text-orange-800 shadow-lg"
+            >
+              <ArrowUp aria-hidden />
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
