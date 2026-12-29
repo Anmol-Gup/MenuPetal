@@ -1,6 +1,6 @@
 import { canOrder } from "./billingUtils";
 import { dishOptions, estimate, type Cart, money, openAt, businessNow } from "./orders";
-import { recentOrder } from "./takeawayText";
+import { cartKey, recentOrder, savedCart } from "./takeawayText";
 import { Quantity } from "./Quantity";
 import { fontUrl } from "./menuFonts";
 import { useDishPhotos } from "./useDishPhotos";
@@ -34,6 +34,7 @@ import {
 } from "./data";
 import { MenuContacts } from "./MenuContacts";
 import { Button, Photo, useTitle } from "./shared";
+import { Dialog } from "./Dialog";
 export const sample: Restaurant = {
   id: "example",
   name: "Basil & Bloom",
@@ -400,22 +401,66 @@ export function MenuView({
     [diet, filter] = useState("All");
   const price = (value: number) => money(value, r.currency_code);
   const dishes = useMemo(() => visibleDishes(m), [m]);
-  const [cart, setCart] = useState<Cart>({});
+  // Previews don't share the customer's cart.
+  const keepCart = !preview && !embedded;
+  const [cart, setCart] = useState<Cart>(() =>
+    keepCart ? savedCart(r.id) : {},
+  );
+  useEffect(() => {
+    if (!keepCart) return;
+    try {
+      sessionStorage.setItem(cartKey(r.id), JSON.stringify(cart));
+    } catch {
+      /* Private browsing may disable storage. */
+    }
+  }, [cart, keepCart, r.id]);
   const [dialog, open] = useState<"cart" | "custom" | null>(null);
   const pickup = !!(
     r.pickup_enabled &&
     r.takeaway_upi &&
     r.currency_code === "INR"
   );
-  const [preferDelivery, setDelivery] = useState(false);
   const hasCart = pickup || !!r.delivery_enabled;
   const ordering = !!(
     r.ordering_enabled &&
     r.order_whatsapp &&
     (hasCart || r.custom_orders)
   );
+  // Dine-in only shows the menu, so it needs no ordering plan of its own.
+  const modes = (
+    [
+      r.dinein_enabled && "Dine-in",
+      ordering && pickup && "Takeaway",
+      ordering && r.delivery_enabled && "Delivery",
+    ] as const
+  ).filter((m): m is "Dine-in" | "Takeaway" | "Delivery" => !!m);
+  const modeKey = "menupetal:mode:" + r.id;
+  const [chosen, setChosen] = useState(() => {
+    try {
+      return sessionStorage.getItem(modeKey);
+    } catch {
+      return null;
+    }
+  });
+  // Nothing is preselected, unless there is only one choice to make.
+  const mode =
+    modes.find((m) => m === chosen) ??
+    (modes.length === 1 ? modes[0] : undefined);
+  const [switching, askSwitch] = useState<(typeof modes)[number]>();
+  function chooseMode(next: string) {
+    setChosen(next);
+    try {
+      sessionStorage.setItem(modeKey, next);
+    } catch {
+      /* Private browsing may disable storage. */
+    }
+  }
+  const dineIn = mode === "Dine-in";
+  // With Dine-in as the only choice, custom orders must stay reachable.
+  const browseOnly = dineIn && modes.length > 1;
+  const canCart = ordering && (mode === "Takeaway" || mode === "Delivery");
   const deliveryTerms =
-    r.delivery_enabled && (preferDelivery || !pickup)
+    mode === "Delivery"
       ? [
           "Delivery estimate " + price(r.delivery_fee || 0),
           !!r.minimum_order && "Delivery min. " + price(r.minimum_order),
@@ -423,10 +468,10 @@ export function MenuView({
         ]
           .filter(Boolean)
           .join(" · ")
-      : !r.delivery_enabled && pickup
+      : mode === "Takeaway" && modes.length === 1
         ? "Takeaway"
         : "";
-  const customButton = r.custom_orders && (
+  const customButton = r.custom_orders && !browseOnly && (
     <Button
       type="button"
       variant="outline"
@@ -473,7 +518,7 @@ export function MenuView({
   });
   return (
     <Root
-      data-cart={(ordering && hasCart && count > 0) || undefined}
+      data-cart={(canCart && count > 0) || undefined}
       data-layout={appearance.layout}
       tabIndex={-1}
       className="restaurant-menu mx-auto flex flex-col min-h-dvh max-w-[480px] bg-white px-4 outline-none"
@@ -524,29 +569,47 @@ export function MenuView({
           <Hours r={r} />
         </div>
       </header>
-      {ordering && (
+      {(ordering || modes.length > 0) && (
         <div className="text-center mt-4 space-y-2">
-          {pickup && r.delivery_enabled && (
+          {modes.length > 1 && (
             <div
               role="group"
               aria-label="Order type"
-              className="flex gap-2 justify-center"
+              className="grid grid-flow-col auto-cols-fr gap-2"
             >
-              {["Takeaway", "Delivery"].map((label, i) => (
+              {modes.map((label) => (
                 <Button
                   key={label}
                   type="button"
-                  variant={preferDelivery === !!i ? "default" : "outline"}
-                  aria-pressed={preferDelivery === !!i}
-                  onClick={() => setDelivery(!!i)}
+                  variant={mode === label ? "default" : "outline"}
+                  className={
+                    "px-2" + (mode === label ? "" : " menu-outline")
+                  }
+                  aria-pressed={mode === label}
+                  onClick={() => {
+                    if (label === mode) return;
+                    // Items already chosen are affected, so check first.
+                    if (mode && count > 0) askSwitch(label);
+                    else chooseMode(label);
+                  }}
                 >
                   {label}
                 </Button>
               ))}
             </div>
           )}
+          {!mode && modes.length > 1 && (
+            <p role="status" className="text-sm font-semibold">
+              Choose how you&apos;d like to enjoy your food.
+            </p>
+          )}
+          {dineIn && (
+            <p role="status" className="text-sm font-semibold">
+              Please contact your waiter to place an order.
+            </p>
+          )}
           {deliveryTerms && <p className="text-sm">{deliveryTerms}</p>}
-          {hasCart && !openAt(r, businessNow(r.time_zone || "UTC")) && (
+          {canCart && !openAt(r, businessNow(r.time_zone || "UTC")) && (
             <p role="status" className="notice">
               <strong>Closed now.</strong> You can order for a later time.
             </p>
@@ -559,7 +622,7 @@ export function MenuView({
               View your recent order
             </a>
           )}
-          {!hasCart && customButton}
+          {ordering && !hasCart && customButton}
         </div>
       )}
       {dishes.length > 0 && (
@@ -680,10 +743,7 @@ export function MenuView({
         >
           <div>
             <h2 className="text-2xl">
-              {c.name}{" "}
-              <span className="inline-block rounded-full bg-orange-100 text-orange-900 text-sm px-2 align-middle">
-                {c.dishes.length}
-              </span>
+              {c.name}
             </h2>
             {c.description && <p className="text-sm mt-1">{c.description}</p>}
           </div>
@@ -722,7 +782,7 @@ export function MenuView({
                           </strong>
                         )}
                       </div>
-                      {ordering && hasCart && !option.available && (
+                      {canCart && !option.available && (
                         <Button
                           type="button"
                           variant="outline"
@@ -732,7 +792,7 @@ export function MenuView({
                           Add
                         </Button>
                       )}
-                      {ordering && hasCart && option.available && (
+                      {canCart && option.available && (
                         <div className="ml-auto">
                           <Quantity
                             name={option.dish_name}
@@ -791,7 +851,7 @@ export function MenuView({
           Powered by MenuPetal
         </Link>
       </footer>
-      {ordering && hasCart && count > 0 && (
+      {canCart && count > 0 && (
         <div className="sticky bottom-0 z-20 pt-2 pb-[max(.75rem,env(safe-area-inset-bottom))] bg-[var(--menu-bg)]">
           <button
             type="button"
@@ -806,6 +866,38 @@ export function MenuView({
           </button>
         </div>
       )}
+      {switching && (
+        <Dialog
+          title={"Switch to " + switching + "?"}
+          close={() => askSwitch(undefined)}
+        >
+          <p>
+            {switching === "Dine-in"
+              ? "Dine-in is for browsing only, so your cart will be hidden. Your items stay there if you switch back."
+              : switching === "Delivery"
+                ? "Your items stay in the cart. Delivery charges and any minimum order apply, and you confirm on WhatsApp."
+                : "Your items stay in the cart. You pay by UPI in advance and collect your order."}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => askSwitch(undefined)}
+            >
+              Stay on {mode}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                chooseMode(switching);
+                askSwitch(undefined);
+              }}
+            >
+              Switch
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {ordering && dialog && (
         <Suspense fallback={<span role="status">Loading request…</span>}>
           <OrderDialog
@@ -813,7 +905,10 @@ export function MenuView({
             r={{ ...r, pickup_enabled: pickup }}
             dishes={dishes}
             cart={cart}
-            preferDelivery={preferDelivery}
+            preferDelivery={mode === "Delivery"}
+            onMethod={(m) =>
+              chooseMode(m === "delivery" ? "Delivery" : "Takeaway")
+            }
             custom={dialog === "custom"}
             change={change}
             close={() => open(null)}

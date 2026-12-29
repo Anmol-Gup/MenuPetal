@@ -39,6 +39,24 @@ export function summary(q: Quote) {
 export const receiptUrl = (ticket: string) =>
   location.origin + "/takeaway#" + ticket;
 
+// The cart survives a reload. It holds only dish choices and quantities.
+export const cartKey = (restaurant: string) => "menupetal:cart:" + restaurant;
+export function savedCart(restaurant: string): Record<string, number> {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(cartKey(restaurant)) || "");
+    return Object.fromEntries(
+      Object.entries(saved).filter(
+        (entry): entry is [string, number] =>
+          Number.isInteger(entry[1]) &&
+          (entry[1] as number) > 0 &&
+          (entry[1] as number) <= 99,
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
 // Lets a customer who closed the browser find the private link again.
 const key = (restaurant: string) => "menupetal:order:" + restaurant;
 export function rememberOrder(restaurant: string, ticket: string) {

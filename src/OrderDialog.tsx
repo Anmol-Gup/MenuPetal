@@ -31,6 +31,7 @@ export default function OrderDialog({
   dishes,
   cart,
   preferDelivery,
+  onMethod,
   custom,
   change,
   close,
@@ -40,6 +41,7 @@ export default function OrderDialog({
   dishes: Dish[];
   cart: Cart;
   preferDelivery: boolean;
+  onMethod: (method: Method) => void;
   custom: boolean;
   change: (id: string, quantity: number) => void;
   close: () => void;
@@ -314,7 +316,10 @@ export default function OrderDialog({
                         name="method"
                         value={m}
                         checked={m === method}
-                        onChange={() => choose(m)}
+                        onChange={() => {
+                          choose(m);
+                          onMethod(m);
+                        }}
                       />
                       {methods[m]}
                     </label>

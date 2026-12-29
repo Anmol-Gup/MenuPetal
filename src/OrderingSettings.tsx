@@ -55,8 +55,12 @@ export function orderingFields(
   const description =
     String(f.get("business_description") || "").trim() || null;
   const area = String(f.get("delivery_area") || "").trim() || null;
+  const dineIn = f.has("dinein_enabled");
   return {
     // Sent only when used, so saving works before the column exists.
+    ...(unlocked && (dineIn || r?.dinein_enabled)
+      ? { dinein_enabled: dineIn }
+      : {}),
     ...(area || r?.delivery_area ? { delivery_area: area } : {}),
     ...(description || r?.business_description
       ? { business_description: description }
@@ -230,6 +234,7 @@ export function OrderingSettings({
     custom_orders: custom,
   } = services;
   const enabled = pickup || delivery || custom;
+  const [dineIn, setDineIn] = useState(!!r?.dinein_enabled);
   // Re-evaluate access when a term starts or expires while the form stays open.
   const [tick, refresh] = useReducer((n) => n + 1, 0);
   const access = r?.access;
@@ -268,16 +273,34 @@ export function OrderingSettings({
           <h2>Ordering preferences</h2>
           <fieldset>
             <legend className="text-sm mb-3">
-              Choose the services you offer. Leave all three unchecked to let
-              customers browse only.
+              Choose the services you offer. Customers see only the ones you
+              turn on.
             </legend>
             <div className="divide-y">
+              {/* Hidden until the database has the column. */}
+              {r?.dinein_enabled !== undefined && (
+                <label className="flex gap-3 items-start cursor-pointer py-3">
+                  <input
+                    type="checkbox"
+                    className="shrink-0"
+                    name="dinein_enabled"
+                    checked={dineIn}
+                    onChange={(e) => setDineIn(e.target.checked)}
+                  />
+                  <span>
+                    Dine-in
+                    <span className="block mt-1 text-sm text-stone-600 font-normal">
+                      Customers browse the menu and order with your waiter.
+                    </span>
+                  </span>
+                </label>
+              )}
               {(
                 [
                   [
                     "pickup_enabled",
                     "Takeaway",
-                    "Customers pay in advance by UPI. Verify the bank credit in Takeaway Payments before confirming.",
+                    "Customers pay in advance by UPI. Verify the bank credit in Takeaway Orders before confirming.",
                   ],
                   [
                     "delivery_enabled",
@@ -315,23 +338,25 @@ export function OrderingSettings({
             </div>
           </fieldset>
           <div hidden={!enabled} className="space-y-4">
-            <label className="block">
-              Business WhatsApp number *
-              <input
-                type="tel"
-                name="order_whatsapp"
-                defaultValue={r?.order_whatsapp || r?.phone || ""}
-                placeholder="+ country code and number"
-                aria-invalid={!!errors.order_whatsapp}
-              />
-              {error("order_whatsapp")}
-            </label>
-            <p className="text-sm">
-              Use a public business number with the country code. Customers can
-              see this number on your published menu.
-            </p>
-            <div hidden={!pickup}>
-              <label>
+            <div className="space-y-1">
+              <label className="block">
+                Business WhatsApp number *
+                <input
+                  type="tel"
+                  name="order_whatsapp"
+                  defaultValue={r?.order_whatsapp || r?.phone || ""}
+                  placeholder="+ country code and number"
+                  aria-invalid={!!errors.order_whatsapp}
+                />
+                {error("order_whatsapp")}
+              </label>
+              <p className="text-sm">
+                Use a public business number with the country code. Customers
+                can see this number on your published menu.
+              </p>
+            </div>
+            <div hidden={!pickup} className="space-y-1">
+              <label className="block">
                 Business UPI ID for takeaway *
                 <input
                   name="takeaway_upi"
@@ -347,7 +372,7 @@ export function OrderingSettings({
                 Orders.
               </p>
             </div>
-            <div hidden={!pickup && !delivery}>
+            <div hidden={!pickup && !delivery} className="space-y-4">
               <div className="profile-grid">
                 <label hidden={!delivery}>
                   Estimated delivery charge
@@ -372,8 +397,14 @@ export function OrderingSettings({
                   {error("minimum_order")}
                 </label>
               </div>
-              <div hidden={!delivery}>
-                <label>
+              <p className="text-sm !mt-1">
+                The minimum applies to delivery only. Set it to 0 to accept any
+                amount.
+                {delivery &&
+                  " Delivery fees are excluded from the minimum. Set the fee to 0 for free delivery."}
+              </p>
+              <div hidden={!delivery} className="space-y-1">
+                <label className="block">
                   Delivery area (optional)
                   <input
                     name="delivery_area"
@@ -387,11 +418,6 @@ export function OrderingSettings({
                   does not check the distance.
                 </p>
               </div>
-              <p className="text-sm">
-                The minimum applies to delivery only. Set it to 0 to accept any amount.
-                {delivery &&
-                  " Delivery fees are excluded from the minimum. Set the fee to 0 for free delivery."}
-              </p>
             </div>
           </div>
         </section>

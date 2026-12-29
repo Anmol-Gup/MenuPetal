@@ -3,7 +3,7 @@ import { db, message, type Restaurant } from "./data";
 import { type Quote } from "./orders";
 import { Button } from "./shared";
 import { paymentImage, paymentQr } from "./upi";
-import { rememberOrder, rupees, summary } from "./takeawayText";
+import { cartKey, rememberOrder, rupees, summary } from "./takeawayText";
 
 export function TakeawayPayment({
   r,
@@ -48,6 +48,12 @@ export function TakeawayPayment({
       });
       if (error || !data) throw error || Error("Payment submission failed.");
       rememberOrder(r.id, data);
+      // Ordered, so don't offer the same items again.
+      try {
+        sessionStorage.removeItem(cartKey(r.id));
+      } catch {
+        /* Private browsing may disable storage. */
+      }
       location.assign("/takeaway#" + data);
     } catch (err) {
       fail(

@@ -687,7 +687,7 @@ function HomeHeader() {
 export default function Home() {
   useTitle(
     "MenuPetal • QR menus, UPI takeaway payments & WhatsApp enquiries",
-    "Create a QR menu for your restaurant, café, bakery or cloud kitchen. Accept prepaid takeaway orders by UPI and handle delivery and custom enquiries on WhatsApp.",
+    "Create a QR menu for your restaurant, café, bakery, cloud kitchen or tiffin service. Accept prepaid takeaway orders by UPI and handle delivery and custom enquiries on WhatsApp.",
   );
   useEffect(() => {
     if (location.hash)
@@ -700,7 +700,7 @@ export default function Home() {
         <section className="wrap grid lg:grid-cols-2 gap-8 items-center hero">
           <div>
             <div className="kicker">
-              <Utensils /> For restaurants, cafés, home bakers & cloud kitchens
+              <Utensils /> For restaurants, cafés, bakers, cloud kitchens & tiffin services
             </div>
             <h1>
               Share your menu.{" "}
@@ -789,12 +789,14 @@ export default function Home() {
               "Open My QR Code in your dashboard. Download the A4 PDF for printing or the PNG for your own table cards and signs.",
             "Can I update my menu without reprinting the QR code?":
               "Yes. You can edit dishes, change prices or mark items as sold out. Customers see changes when they refresh. Codes from My QR Code keep working even if you change your menu slug.",
+            "Can I use it for a tiffin service?":
+              "Yes, for your menu and one-time orders. List your meals and sizes, take delivery requests on WhatsApp or prepaid pickup orders by UPI, and use custom requests for plan enquiries. It does not yet handle monthly subscriptions, skipped days or order cut-off times.",
             "Can guests order from their table?":
               "Guests can scan your QR code to browse dishes and prices. They place dine-in orders with your staff. There is no table checkout.",
             "Where do I set up Google reviews?":
               "Open Business Portfolio → Google Reviews. Add your review link and personalise the message you share with customers. Both Starter and Plus include this feature.",
             "How do customers pay for food?":
-              "For takeaway, customers pay your UPI ID directly. Verify the credit in Takeaway Payments to issue a receipt. Agree on other payments in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
+              "For takeaway, customers pay your UPI ID directly. Verify the credit in Takeaway Orders to issue a receipt. Agree on other payments in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
             "Can I accept custom requests without a shopping cart?":
               "Yes. With Plus, enable custom requests and leave takeaway and delivery off. Customers can ask about cakes, bulk orders or catering without seeing an automatic price.",
             "Can I change or cancel my plan?":

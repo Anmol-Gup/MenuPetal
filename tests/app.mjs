@@ -1298,6 +1298,10 @@ test("migration, publication and tenant isolation", async () => {
   await db.exec(
     await readFile("supabase/migrations/025_receipt_utr.sql", "utf8"),
   );
+  await db.exec("reset role;reset app.uid");
+  await db.exec(
+    await readFile("supabase/migrations/026_dine_in_menu.sql", "utf8"),
+  );
   await db.exec("set role anon");
   const paid = (await rpc("select takeaway_receipt($1) as o", [ticket1]))[0].o;
   assert.equal(paid.utr, "555500000001");

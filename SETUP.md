@@ -167,3 +167,5 @@ Apply [023_order_flow.sql](supabase/migrations/023_order_flow.sql) after 022 and
 Apply [024_delivery_area.sql](supabase/migrations/024_delivery_area.sql) to let owners add a delivery area note.
 
 Apply [025_receipt_utr.sql](supabase/migrations/025_receipt_utr.sql) to show the UTR on the private order page.
+
+Apply [026_dine_in_menu.sql](supabase/migrations/026_dine_in_menu.sql) before deploying to offer the browse-only **Dine-in** choice. Owners turn it on under Ordering. The checkbox stays hidden until this has run.
