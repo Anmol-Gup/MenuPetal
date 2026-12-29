@@ -66,6 +66,19 @@ export function openAt(
   );
 }
 
+// Takeaway is for the same day, including hours that run past midnight.
+export function lastPickup(
+  r: Pick<Restaurant, "opening_hours" | "open_24_hours">,
+  now: string,
+) {
+  const date = new Date(now.slice(0, 10) + "T00:00Z");
+  const hours = r.opening_hours?.[days[date.getUTCDay()]];
+  if (r.open_24_hours || !hours || hours[1] >= hours[0])
+    return now.slice(0, 10) + "T23:59";
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10) + "T" + hours[1];
+}
+
 export function isOrderable(d: Dish) {
   return (
     d.available && (!d.portions?.length || d.portions.some((p) => p.available))

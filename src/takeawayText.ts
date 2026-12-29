@@ -69,10 +69,17 @@ export function rememberOrder(restaurant: string, ticket: string) {
     // Private browsing may block storage; the link itself still works.
   }
 }
+export function forgetOrder(restaurant: string) {
+  try {
+    localStorage.removeItem(key(restaurant));
+  } catch {
+    /* Private browsing may block storage. */
+  }
+}
 export function recentOrder(restaurant: string): string | null {
   try {
     const saved = JSON.parse(localStorage.getItem(key(restaurant)) || "null");
-    return saved && Date.now() - saved.at < 2 * 86400000 ? saved.ticket : null;
+    return saved && Date.now() - saved.at < 86400000 ? saved.ticket : null;
   } catch {
     return null;
   }

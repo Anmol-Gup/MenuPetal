@@ -1315,8 +1315,20 @@ test("WhatsApp request details and international click-to-chat links", async () 
     await readFile("src/orders.ts", "utf8"),
     "orders.ts",
   );
-  const { orderText, whatsappLink, estimate, money, openAt } = await import(
+  const { orderText, whatsappLink, estimate, money, openAt, lastPickup } = await import(
     "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+  );
+  // Takeaway ends today, or at closing time if that is after midnight.
+  assert.equal(
+    lastPickup({ open_24_hours: true }, "2026-12-29T14:00"),
+    "2026-12-29T23:59",
+  );
+  assert.equal(
+    lastPickup(
+      { opening_hours: { Tuesday: ["18:00", "02:00"] } },
+      "2026-12-29T23:00",
+    ),
+    "2026-12-30T02:00",
   );
   const mixed = estimate(
     [

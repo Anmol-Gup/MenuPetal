@@ -19,6 +19,7 @@ import {
   money,
   openAt,
   daysAhead,
+  lastPickup,
   type Method,
   type Cart,
 } from "./orders";
@@ -80,6 +81,10 @@ export default function OrderDialog({
     method === "delivery" && !!bill && bill.subtotal < minimum;
   // Custom requests are quotes for a later date, so hours don't block them.
   const closed = !custom && !openAt(r, businessNow(zone));
+  const latest =
+    method === "pickup"
+      ? lastPickup(r, businessNow(zone))
+      : daysAhead(zone, custom ? 90 : 7);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     e.stopPropagation();
@@ -109,9 +114,11 @@ export default function OrderDialog({
         );
       f.set("phone", phone.number);
     }
-    if (get("when") && get("when") > daysAhead(zone, custom ? 90 : 7))
+    if (get("when") && get("when") > latest)
       return fail(
-        "Choose a date within the next " + (custom ? 90 : 7) + " days.",
+        method === "pickup"
+          ? "Takeaway is for today only. Choose a time today."
+          : "Choose a date within the next " + (custom ? 90 : 7) + " days.",
       );
     if (
       (custom && !get("when")) ||
@@ -122,7 +129,9 @@ export default function OrderDialog({
       return fail(
         get("when")
           ? "We’re closed at that time. Choose a time within opening hours."
-          : "Closed now. Choose a preferred time within opening hours.",
+          : method === "pickup"
+            ? "Closed now. Takeaway is for today only, so choose a later time today if we open again."
+            : "Closed now. Choose a preferred time within opening hours.",
       );
     const copyOnly =
       (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
@@ -406,7 +415,7 @@ export default function OrderDialog({
                 name="when"
                 required={custom || closed}
                 min={businessNow(zone)}
-                max={daysAhead(zone, custom ? 90 : 7)}
+                max={latest}
               />
             </label>
             <label>

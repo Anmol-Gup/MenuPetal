@@ -1,6 +1,11 @@
 import { canOrder } from "./billingUtils";
 import { dishOptions, estimate, type Cart, money, openAt, businessNow } from "./orders";
-import { cartKey, recentOrder, savedCart } from "./takeawayText";
+import {
+  cartKey,
+  forgetOrder,
+  recentOrder,
+  savedCart,
+} from "./takeawayText";
 import { Quantity } from "./Quantity";
 import { fontUrl } from "./menuFonts";
 import { useDishPhotos } from "./useDishPhotos";
@@ -415,6 +420,25 @@ export function MenuView({
     }
   }, [cart, keepCart, r.id]);
   const [dialog, open] = useState<"cart" | "custom" | null>(null);
+  // Link back to an order until it has been collected.
+  const [recent, setRecent] = useState<string | null>(null);
+  useEffect(() => {
+    const ticket = recentOrder(r.id);
+    if (!ticket) return;
+    if (!db) return setRecent(ticket);
+    let current = true;
+    db.rpc("takeaway_receipt", { secret: ticket }).then(
+      ({ data }) => {
+        if (!current) return;
+        if (data?.collected) forgetOrder(r.id);
+        else setRecent(ticket);
+      },
+      () => current && setRecent(ticket),
+    );
+    return () => {
+      current = false;
+    };
+  }, [r.id]);
   const pickup = !!(
     r.pickup_enabled &&
     r.takeaway_upi &&
@@ -611,13 +635,16 @@ export function MenuView({
           {deliveryTerms && <p className="text-sm">{deliveryTerms}</p>}
           {canCart && !openAt(r, businessNow(r.time_zone || "UTC")) && (
             <p role="status" className="notice">
-              <strong>Closed now.</strong> You can order for a later time.
+              <strong>Closed now.</strong>{" "}
+              {mode === "Takeaway"
+                ? "Takeaway is for today only."
+                : "You can order for a later time."}
             </p>
           )}
-          {recentOrder(r.id) && (
+          {recent && (
             <a
               className="underline font-semibold text-sm"
-              href={"/takeaway#" + recentOrder(r.id)}
+              href={"/takeaway#" + recent}
             >
               View your recent order
             </a>
