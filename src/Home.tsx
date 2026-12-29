@@ -80,16 +80,19 @@ function OrderingExample() {
   const [method, select] = useState<Method>("pickup");
   const custom = method === "custom";
   const details = new FormData();
-  if (method !== "delivery") {
-    details.set("customer", "Asha");
-    details.set("phone", "[Customer’s number]");
-  }
+  details.set("customer", "Asha");
+  details.set("phone", "[Customer’s number]");
   if (custom) {
     details.set("occasion", "Birthday cake");
     details.set("size", "1 kg");
     details.set("details", "Chocolate with strawberries");
     details.set("when", "[Requested date and time]");
   }
+  const bill = estimate(
+    demo.items,
+    { "0": 1, "5": 2 },
+    method === "delivery" ? 40 : 0,
+  );
   const message = orderText(
     {
       business: sample.name,
@@ -97,11 +100,7 @@ function OrderingExample() {
       currency: sample.currency_code,
       zone: "Asia/Kolkata",
       address: null,
-      ...estimate(
-        demo.items,
-        { "0": 1, "5": 2 },
-        method === "delivery" ? 40 : 0,
-      ),
+      ...bill,
     },
     method,
     details,
@@ -120,9 +119,8 @@ function OrderingExample() {
         </div>
         <h2 id="ordering-heading">Takeaway payments and WhatsApp enquiries</h2>
         <p className="mt-4">
-          Choose which requests to accept. Customers can review their cart,
-          change quantities and send you a ready-made message, or ask for a
-          custom quote.
+          Choose which orders to accept. See how each option works for your
+          business.
         </p>
         <div
           className="flex gap-2 flex-wrap mt-6"
@@ -146,12 +144,43 @@ function OrderingExample() {
       </div>
       <div className="rounded-3xl bg-orange-50 p-4 sm:p-7">
         <div className="card">
-          <div className="kicker">
-            Sample {methods[method].toLowerCase()} request
-          </div>
-          <p className="whitespace-pre-line text-sm leading-relaxed">
-            {message}
-          </p>
+          {method === "pickup" ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3>Sample takeaway order</h3>
+                <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-900">
+                  Pending verification
+                </span>
+              </div>
+              <p className="text-sm">{sample.name} · Asha</p>
+              {bill.lines.map((line) => (
+                <div key={line.id} className="flex justify-between gap-2">
+                  <span>
+                    {line.name} × {line.quantity}
+                  </span>
+                  <span>{rupees(line.amount)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between border-t pt-3 font-bold">
+                <span>Total due</span>
+                <span>{rupees(bill.total)}</span>
+              </div>
+              <p className="text-sm">UPI reference · •••• •••• 1234</p>
+              <p className="text-sm">
+                Match the reference and amount with the credit in your bank
+                account before confirming.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="kicker">
+                Sample {methods[method].toLowerCase()} request
+              </div>
+              <p className="whitespace-pre-line text-sm leading-relaxed">
+                {message}
+              </p>
+            </>
+          )}
         </div>
         <p className="mt-4 text-sm">
           {method === "pickup"
@@ -309,7 +338,7 @@ function Pricing() {
                     ? "Build and preview your menu before publishing."
                     : plan.id === "digital"
                       ? "For restaurants and cafés where guests order with staff."
-                      : "For sellers who take orders and enquiries in chat."}
+                      : "For prepaid takeaway orders and WhatsApp enquiries."}
                 </p>
               </div>
               <div>
@@ -398,7 +427,7 @@ function Pricing() {
                     rel="noopener noreferrer"
                   >
                     <MessageCircle aria-hidden className="size-5 shrink-0" />
-                    Contact us on WhatsApp
+                    Ask about plans on WhatsApp
                   </a>
                 ) : (
                   <a href="#contact">Contact our team</a>
@@ -439,8 +468,16 @@ function Contact() {
   const channels = [
     [
       MessageCircle,
-      "WhatsApp support",
-      contact.whatsapp.replace(/^91(\d{5})(\d{5})$/, "91 $1 $2"),
+      "Plans and renewals on WhatsApp",
+      contact.salesWhatsapp,
+      "https://wa.me/",
+    ],
+    [
+      MessageCircle,
+      "General WhatsApp support",
+      contact.whatsapp === contact.salesWhatsapp
+        ? ""
+        : contact.whatsapp.replace(/^91(\d{5})(\d{5})$/, "91 $1 $2"),
       "https://wa.me/",
     ],
     [Mail, "Email support", contact.email, "mailto:"],
@@ -524,7 +561,7 @@ function Footer() {
         <div>
           <Brand />
           <p className="my-3 max-w-xs">
-            Share a QR menu with your guests and take order requests on
+            Share a QR menu, confirm takeaway payments and handle enquiries on
             WhatsApp.
           </p>
           <small>
@@ -534,7 +571,7 @@ function Footer() {
         <nav aria-label="Product" className="grid gap-2 content-start">
           <h3>Product</h3>
           <a href="#features">Features</a>
-          <a href="#ordering">WhatsApp</a>
+          <a href="#ordering">Ordering</a>
           <a href="#how">How it works</a>
           <a href="#pricing">Pricing</a>
           <a href="#faq">FAQ</a>
@@ -553,7 +590,10 @@ function Footer() {
   );
 }
 export default function Home() {
-  useTitle("MenuPetal • QR menus & WhatsApp ordering");
+  useTitle(
+    "MenuPetal • QR menus, UPI takeaway payments & WhatsApp enquiries",
+    "Create a QR menu for your restaurant, café, bakery or cloud kitchen. Accept prepaid takeaway orders by UPI and handle delivery and custom enquiries on WhatsApp.",
+  );
   useEffect(() => {
     if (location.hash)
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -568,7 +608,7 @@ export default function Home() {
         <Brand />
         <nav className="hidden lg:flex gap-6 text-sm font-semibold">
           <a href="#features">Features</a>
-          <a href="#ordering">WhatsApp</a>
+          <a href="#ordering">Ordering</a>
           <a href="#how">How it works</a>
           <a href="#pricing">Pricing</a>
         </nav>
@@ -589,11 +629,12 @@ export default function Home() {
             </div>
             <h1>
               Share your menu.{" "}
-              <span className="text-orange-600">Take orders on WhatsApp.</span>
+              <span className="text-orange-600">Accept prepaid takeaway.</span>
             </h1>
             <p className="text-lg max-w-md">
-              Print one QR code for your tables or share a link online. Update
-              dishes anytime and add WhatsApp ordering when you’re ready.
+              Let guests browse your menu by QR code or link. With Plus,
+              customers can pay you directly by UPI for takeaway and ask about
+              delivery or custom orders on WhatsApp.
             </p>
             <div className="flex flex-wrap gap-3 mt-7">
               <Button asChild>
@@ -673,10 +714,14 @@ export default function Home() {
               "Open My QR Code in your dashboard. Download the A4 PDF for printing or the PNG for your own table cards and signs.",
             "Can I update my menu without reprinting the QR code?":
               "Yes. You can edit dishes, change prices or mark items as sold out. Customers see changes when they refresh. Codes from My QR Code keep working even if you change your menu slug.",
+            "Can guests order from their table?":
+              "Guests can scan your QR code to browse dishes and prices. They place dine-in orders with your staff. There is no table checkout.",
+            "Where do I set up Google reviews?":
+              "Open Business Portfolio → Google Reviews. Add your review link and personalise the message you share with customers. Both Starter and Plus include this feature.",
             "How do customers pay for food?":
               "For takeaway, customers pay your UPI ID directly. Verify the credit in WhatsApp Orders to issue a receipt. Agree on other payments in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
             "Can I accept custom requests without a shopping cart?":
-              "Yes. On the WhatsApp plan, enable custom requests and leave takeaway and delivery off. Customers can ask about cakes, bulk orders or catering without seeing an automatic price.",
+              "Yes. With Plus, enable custom requests and leave takeaway and delivery off. Customers can ask about cakes, bulk orders or catering without seeing an automatic price.",
             "Can I change or cancel my plan?":
               "Upgrade to Plus and get credit for unused days on your paid Starter plan. If you switch to Starter, Plus stays active until expiry. Cancel at expiry in Billing & Plan to keep access through your paid term. Your menu stays saved as a free draft.",
             "How do subscriptions and renewals work?":

@@ -1,8 +1,10 @@
 const env = import.meta.env;
 const email =
   env.VITE_CONTACT_EMAIL?.trim() || "contact.agbusinesssolutions@gmail.com";
+const salesNumber = "919250301128";
 function whatsappNumber(value: string) {
   const phone = value.replace(/[\s()-]/g, "");
+  if (phone.replace(/^\+/, "") === salesNumber.slice(2)) return salesNumber;
   return /^\+?[1-9]\d{7,14}$/.test(phone) ? phone.replace(/^\+/, "") : "";
 }
 const whatsapp = whatsappNumber(
@@ -32,7 +34,7 @@ export const contact = {
       : "",
   whatsapp,
   salesWhatsapp: whatsappNumber(
-    env.VITE_SALES_WHATSAPP_NUMBER?.trim() || whatsapp,
+    env.VITE_SALES_WHATSAPP_NUMBER?.trim() || salesNumber,
   ),
   company:
     env.VITE_COMPANY_LEGAL_NAME?.trim() ||

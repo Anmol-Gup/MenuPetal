@@ -26,7 +26,7 @@ Open the URL Vite prints. The homepage and /demo work without credentials. Resta
 | VITE_SUPABASE_ANON_KEY  | sb_publishable_… or legacy anon key                                                                                          |
 | VITE_PUBLIC_ORIGIN      | Stable lowercase HTTPS origin, e.g. https://menus.example.com, without a path. Use the same value in preview and production. |
 | VITE_CONTACT_EMAIL      | Email address for support and offer enquiries.                                                                               |
-| VITE_SALES_WHATSAPP_NUMBER | Plan enquiries, activation and renewals. Defaults to the support number when blank. |
+| VITE_SALES_WHATSAPP_NUMBER | Plan enquiries, activation and renewals. Defaults to +919250301128 when blank. |
 | VITE_WHATSAPP_NUMBER    | General support number with country code.                                                 |
 | VITE_COMPANY_LEGAL_NAME | Optional override for AG Enterprises & Technologies (OPC) Pvt. Ltd.                                                          |
 | VITE_COMPANY_WEBSITE    | Full HTTPS website URL. The contact email and WhatsApp number default to the MenuPetal support contacts.                          |
