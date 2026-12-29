@@ -313,19 +313,31 @@ function Hours({ r }: { r: Restaurant }) {
     return null;
   const zone = r.time_zone ? " (" + r.time_zone + ")" : "";
   const icon = <Clock size={15} className="inline-block mr-1" aria-hidden />;
+  // Without a time zone we can't tell what time it is at the business.
+  const open = r.time_zone ? openAt(r, businessNow(r.time_zone)) : undefined;
+  const status = open !== undefined && (
+    <>
+      <strong className={open ? "text-green-700" : "text-red-700"}>
+        {open ? "Open now" : "Closed"}
+      </strong>
+      {" · "}
+    </>
+  );
   if (r.open_24_hours || daily)
     return (
       <span>
         {icon}
+        {status}
         {r.open_24_hours
-          ? "Open 24 hours every day" + zone
-          : "Every day · " + daily?.join(" – ") + zone}
+          ? "24 hours daily" + zone
+          : daily?.join(" – ") + " daily" + zone}
       </span>
     );
   return (
     <details className="w-full max-w-xs border-none">
       <summary className="py-1 text-stone-700">
-        {icon}Opening hours{zone}
+        {icon}
+        {status}Opening hours{zone}
       </summary>
       <dl className="rounded-xl bg-stone-50 px-4 py-2">
         {week.map((day) => (
@@ -379,6 +391,8 @@ export function MenuView({
   const address = [...location, location.some(Boolean) ? r.country : null]
     .filter(Boolean)
     .join(", ");
+  // The header shows just street and city; the footer has the rest.
+  const shortAddress = [r.address, r.city].filter(Boolean).join(", ") || address;
   const appearance = { ...defaults, ...r.menu_appearance };
   const stylesheet = fontUrl(appearance.font);
   const Root = embedded ? "div" : "main";
@@ -399,6 +413,28 @@ export function MenuView({
     r.ordering_enabled &&
     r.order_whatsapp &&
     (hasCart || r.custom_orders)
+  );
+  const deliveryTerms =
+    r.delivery_enabled && (preferDelivery || !pickup)
+      ? [
+          "Delivery estimate " + price(r.delivery_fee || 0),
+          !!r.minimum_order && "Delivery min. " + price(r.minimum_order),
+          "Confirmed on WhatsApp",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : !r.delivery_enabled && pickup
+        ? "Takeaway"
+        : "";
+  const customButton = r.custom_orders && (
+    <Button
+      type="button"
+      variant="outline"
+      className="text-orange-800"
+      onClick={() => open("custom")}
+    >
+      Request Custom Order
+    </Button>
   );
   const bill = estimate(dishes, cart, 0);
   const count = bill.lines.reduce((total, line) => total + line.quantity, 0);
@@ -482,7 +518,7 @@ export function MenuView({
           {address && (
             <address className="not-italic">
               <MapPin className="inline-block mr-1" size={15} aria-hidden />
-              {address}
+              {shortAddress}
             </address>
           )}
           <Hours r={r} />
@@ -509,18 +545,7 @@ export function MenuView({
               ))}
             </div>
           )}
-          <p className="text-sm">
-            {[
-              pickup && !r.delivery_enabled && "Takeaway",
-              r.delivery_enabled &&
-                "Delivery estimate " + price(r.delivery_fee || 0),
-              r.delivery_enabled &&
-                !!r.minimum_order &&
-                "Delivery min. " + price(r.minimum_order),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
+          {deliveryTerms && <p className="text-sm">{deliveryTerms}</p>}
           {hasCart && !openAt(r, businessNow(r.time_zone || "UTC")) && (
             <p role="status" className="notice">
               <strong>Closed now.</strong> You can order for a later time.
@@ -534,16 +559,7 @@ export function MenuView({
               View your recent order
             </a>
           )}
-          {r.custom_orders && (
-            <Button
-              type="button"
-              variant="outline"
-              className="text-orange-800"
-              onClick={() => open("custom")}
-            >
-              Request Custom Order
-            </Button>
-          )}
+          {!hasCart && customButton}
         </div>
       )}
       {dishes.length > 0 && (
@@ -691,7 +707,7 @@ export function MenuView({
                   {dishOptions(i).map((option) => (
                     <div
                       key={option.id}
-                      className="flex flex-wrap items-center gap-2 py-0.5"
+                      className="flex flex-wrap items-center gap-2 py-1"
                     >
                       <div className="font-bold tabular-nums flex flex-wrap gap-2 items-center">
                         {option.label && (
@@ -707,12 +723,17 @@ export function MenuView({
                         )}
                       </div>
                       {ordering && hasCart && !option.available && (
-                        <Button type="button" variant="outline" disabled>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="ml-auto h-10 px-3 text-sm rounded-lg"
+                          disabled
+                        >
                           Add
                         </Button>
                       )}
                       {ordering && hasCart && option.available && (
-                        <div className="pt-1">
+                        <div className="ml-auto">
                           <Quantity
                             name={option.dish_name}
                             count={cart[option.id] || 0}
@@ -751,7 +772,16 @@ export function MenuView({
         </section>
       ))}
       <footer className="mt-auto pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
+        {ordering && hasCart && customButton && (
+          <div className="mb-4">{customButton}</div>
+        )}
         <hr className="mb-4" />
+        {address !== shortAddress && (
+          <address className="not-italic text-sm text-stone-600">
+            <MapPin className="inline-block mr-1" size={15} aria-hidden />
+            {address}
+          </address>
+        )}
         <MenuContacts r={r} />
         <Link
           className="inline-flex items-center gap-1 text-xs text-stone-600 py-3"

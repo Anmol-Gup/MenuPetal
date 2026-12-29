@@ -18,6 +18,9 @@ export function MenuNavigation({
   const bar = useRef<HTMLElement>(null);
   const [active, select] = useState("");
   const [showTop, setShowTop] = useState(false);
+  // The tab the customer tapped. A short menu may have nothing to scroll, so it
+  // stays highlighted until they scroll.
+  const picked = useRef<string | null>(null);
 
   useEffect(() => {
     const nav = bar.current!;
@@ -45,8 +48,27 @@ export function MenuNavigation({
         )
           id = groups[groups.length - 1].id;
       }
-      select(id);
+      select(picked.current ?? id);
     }
+    function release(event: Event) {
+      // Clicks and keys only count if they scroll the page.
+      if (event instanceof KeyboardEvent && !scrollKeys.includes(event.key))
+        return;
+      const scrollbar = frameRoot ?? document.documentElement;
+      if (event.type === "pointerdown" && event.target !== scrollbar) return;
+      picked.current = null;
+      schedule();
+    }
+    const gestures = ["wheel", "touchmove", "pointerdown", "keydown"];
+    const scrollKeys = [
+      "ArrowUp",
+      "ArrowDown",
+      "PageUp",
+      "PageDown",
+      "Home",
+      "End",
+      " ",
+    ];
     function schedule() {
       if (!frame) frame = requestAnimationFrame(update);
     }
@@ -54,12 +76,15 @@ export function MenuNavigation({
     observer.observe(nav.parentElement!);
     scroller.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    for (const type of gestures)
+      window.addEventListener(type, release, { passive: true });
     update();
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      for (const type of gestures) window.removeEventListener(type, release);
     };
   }, [groups, embedded]);
 
@@ -125,6 +150,8 @@ export function MenuNavigation({
   }, [active, groups]);
 
   function top() {
+    picked.current = null;
+    select("");
     document
       .querySelector<HTMLElement>(".restaurant-menu")
       ?.focus({ preventScroll: true });
@@ -158,6 +185,8 @@ export function MenuNavigation({
               }
               onClick={() => {
                 if (!c.id) return top();
+                picked.current = c.id;
+                select(c.id);
                 const section = document.getElementById("group-" + c.id)!;
                 section.focus({ preventScroll: true });
                 const root = bar.current!.closest(".appearance-viewport");

@@ -1,6 +1,6 @@
 # MenuPetal subscription email setup
 
-1. Run [check-plans.sql](check-plans.sql) in the Supabase SQL Editor. The first seven columns check migration 012. If all seven are true, skip 012. If the previous run stopped at "admins already exists" and any of those checks are false, run the complete updated [012_manual_plans.sql](migrations/012_manual_plans.sql) after migration 011. It preserves existing subscriptions and admin assignments. Never drop the admin table to fix that error.
+1. Run [check-plans.sql](scripts/check-plans.sql) in the Supabase SQL Editor. The first seven columns check migration 012. If all seven are true, skip 012. If the previous run stopped at "admins already exists" and any of those checks are false, run the complete updated [012_manual_plans.sql](migrations/012_manual_plans.sql) after migration 011. It preserves existing subscriptions and admin assignments. Never drop the admin table to fix that error.
 2. Run [013_subscription_emails.sql](migrations/013_subscription_emails.sql) in SQL Editor. Existing active paid terms get upcoming reminders only. The last two columns of the check should now be true.
 3. Enable Cron (pg_cron) and pg_net in Supabase. In Vault, create `menu_project_url` containing your https://PROJECT_REF.supabase.co URL without a trailing slash, and `menu_cron_secret` containing a fresh random secret. Generate one locally with `openssl rand -hex 32`.
 4. Add the following **Edge Function secrets** to the same project. Keep these out of Vite, Git and chat. Supabase Auth SMTP settings are separate.
@@ -18,7 +18,7 @@
 supabase functions deploy subscription-emails --project-ref YOUR_PROJECT_REF --no-verify-jwt
 ```
 
-6. Run [schedule-subscription-emails.sql](schedule-subscription-emails.sql) in SQL Editor when ready to send. This enables real email delivery. The named Cron job checks for due messages every five minutes. It only invokes the function if work is due. For a smoke test use a separate test project and an account you control. Activate a test subscription through Plan administration and check that only one email arrives. Review the function logs and inspect the queue in SQL Editor.
+6. Run [schedule-subscription-emails.sql](scripts/schedule-subscription-emails.sql) in SQL Editor when ready to send. This enables real email delivery. The named Cron job checks for due messages every five minutes. It only invokes the function if work is due. For a smoke test use a separate test project and an account you control. Activate a test subscription through Plan administration and check that only one email arrives. Review the function logs and inspect the queue in SQL Editor.
 
 ```sql
 select event, due_at, attempts, retry_at, sent_at

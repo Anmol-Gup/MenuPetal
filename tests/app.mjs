@@ -90,7 +90,7 @@ test("migration, publication and tenant isolation", async () => {
   await db.exec(
     `reset role; update auth.users set email='owner@example.com' where id='${a}'`,
   );
-  await db.exec(await readFile("supabase/seed.sql", "utf8"));
+  await db.exec(await readFile("supabase/scripts/seed.sql", "utf8"));
   assert.equal(await count("menu_items"), 4);
   await db.exec(`set role authenticated; set app.uid='${a}'`);
   await assert.rejects(
@@ -256,7 +256,7 @@ test("migration, publication and tenant isolation", async () => {
     `set role authenticated;set app.uid='${b}';update restaurants set published=false;reset app.uid;set role anon`,
   );
   assert.equal(await count("restaurants where slug='two'"), 0);
-  const sample = await readFile("supabase/test-data.sql", "utf8");
+  const sample = await readFile("supabase/scripts/test-data.sql", "utf8");
   await db.exec(
     `reset role;insert into auth.users(id,email) values(gen_random_uuid(),'owner@example.com');`,
   );
@@ -592,7 +592,7 @@ test("migration, publication and tenant isolation", async () => {
     );
   assert(
     Object.values(
-      (await db.exec(await readFile("supabase/check-plans.sql", "utf8")))[0]
+      (await db.exec(await readFile("supabase/scripts/check-plans.sql", "utf8")))[0]
         .rows[0],
     ).every(Boolean),
   );

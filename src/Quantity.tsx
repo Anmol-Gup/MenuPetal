@@ -12,16 +12,16 @@ export function Quantity({
     return (
       <button
         type="button"
-        className="menu-selected inline-flex gap-1 items-center px-4 min-h-11 font-semibold text-sm rounded-xl"
+        className="menu-add inline-flex gap-1 items-center justify-center px-3 min-h-10 font-semibold text-sm rounded-lg"
         aria-label={"Add " + name}
         onClick={() => change(1)}
       >
-        <Plus aria-hidden />
+        <Plus aria-hidden size={16} />
         Add
       </button>
     );
   return (
-    <div className="inline-flex max-w-full items-center text-sm border rounded-xl font-semibold">
+    <div className="menu-counter inline-flex max-w-full items-center text-sm border rounded-lg font-semibold">
       <button
         type="button"
         className="size-11 grid place-items-center"

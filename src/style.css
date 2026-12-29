@@ -301,6 +301,32 @@ footer nav a:hover {
   outline: 2px solid var(--menu-ink);
   outline-offset: 2px;
 }
+/* Outlined, so the buttons don't compete with dish names. */
+.restaurant-menu .menu-add {
+  position: relative;
+  color: var(--menu-ink);
+  border: 1px solid var(--menu-ink);
+}
+/* Also used in the cart popup, which is outside the menu theme. */
+.menu-counter.border {
+  border-color: var(--menu-ink, #78716c);
+}
+.restaurant-menu .menu-counter {
+  color: var(--menu-ink);
+}
+/* The button looks 40px tall but can be tapped over 44px. */
+.restaurant-menu .menu-add::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+.restaurant-menu .menu-add:hover {
+  background: color-mix(in srgb, var(--menu-accent) 12%, transparent);
+}
+.restaurant-menu .menu-add:focus-visible {
+  outline: 2px solid var(--menu-ink);
+  outline-offset: 2px;
+}
 .restaurant-menu input:hover,
 .restaurant-menu input:focus {
   border-color: var(--menu-ink);

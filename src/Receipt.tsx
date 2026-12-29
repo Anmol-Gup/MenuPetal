@@ -96,7 +96,70 @@ async function downloadPdf(o: Order) {
     right = 136,
     middle = 74;
   let y = 0;
+  let font = { size: 10, bold: false, color: "#1e1a17" };
+  // jsPDF cannot shape Hindi and other complex scripts, but the browser can,
+  // so text outside the embedded font is drawn as a picture.
+  const embedded = /^[\u0020-\u007e\u00a0-\u017f\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac\u20b9]*$/;
+  const scale = 12; // canvas pixels per millimetre
+  function canvasFont() {
+    const canvas = document.createElement("canvas");
+    const paint = canvas.getContext("2d")!;
+    const px = font.size * 0.3528 * scale;
+    paint.font = `${font.bold ? 700 : 400} ${px}px sans-serif`;
+    return { canvas, paint, px };
+  }
+  function wrap(text: string, width: number): string[] {
+    if (embedded.test(text)) return pdf.splitTextToSize(text, width);
+    const { paint } = canvasFont();
+    const lines = [""];
+    for (const word of text.split(/\s+/)) {
+      const next = (lines[lines.length - 1] + " " + word).trim();
+      if (
+        lines[lines.length - 1] &&
+        paint.measureText(next).width > width * scale
+      )
+        lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    return lines;
+  }
+  function write(
+    text: string,
+    x: number,
+    y: number,
+    options?: { align: "center" | "right" },
+  ) {
+    if (embedded.test(text)) {
+      pdf.text(text, x, y, options);
+      return;
+    }
+    const { canvas, paint, px } = canvasFont();
+    const chosen = paint.font;
+    canvas.width = Math.ceil(paint.measureText(text).width) || 1;
+    canvas.height = Math.ceil(px * 1.6);
+    paint.font = chosen; // resizing a canvas resets its settings
+    paint.fillStyle = font.color;
+    paint.fillText(text, 0, px * 1.15);
+    const width = canvas.width / scale;
+    const shift =
+      options?.align === "right"
+        ? width
+        : options?.align === "center"
+          ? width / 2
+          : 0;
+    pdf.addImage(
+      canvas.toDataURL("image/png"),
+      "PNG",
+      x - shift,
+      y - (px * 1.15) / scale,
+      width,
+      canvas.height / scale,
+      undefined,
+      "FAST",
+    );
+  }
   function style(size: number, bold = false, color = "#1e1a17") {
+    font = { size, bold, color };
     pdf.setFontSize(size);
     pdf.setFont("receipt", bold ? "bold" : "normal");
     pdf.setTextColor(color);
@@ -113,19 +176,19 @@ async function downloadPdf(o: Order) {
   }
   function centred(text: string, size: number, bold = false, color?: string) {
     style(size, bold, color);
-    for (const part of pdf.splitTextToSize(text, 110)) {
-      pdf.text(part, middle, y, { align: "center" });
+    for (const part of wrap(text, 110)) {
+      write(part, middle, y, { align: "center" });
       y += size * 0.45;
     }
   }
   // A label on the left and its value against the right edge.
-  function row(label: string, value: string) {
+  function row(label: string, value: string, strong = false) {
     style(9, false, "#6e6660");
-    pdf.text(label, left, y);
-    style(9, true);
-    const parts: string[] = pdf.splitTextToSize(value, 80);
+    write(label, left, y);
+    style(9, strong);
+    const parts: string[] = wrap(value, 80);
     for (const part of parts) {
-      pdf.text(part, right, y, { align: "right" });
+      write(part, right, y, { align: "right" });
       y += 4.8;
     }
   }
@@ -145,29 +208,29 @@ async function downloadPdf(o: Order) {
   y += 2;
   box(y, 17, "#fdf3ec");
   style(8, false, "#6e6660");
-  pdf.text("ORDER NUMBER · TAKEAWAY", left + 4, y + 6);
+  write("ORDER NUMBER · TAKEAWAY", left + 4, y + 6);
   style(17, true, "#c44408");
-  pdf.text(o.number || "", left + 4, y + 13);
+  write(o.number || "", left + 4, y + 13);
   pdf.setFillColor("#dcfce7");
   pdf.roundedRect(right - 28, y + 5, 24, 8, 4, 4, "F");
   style(10, true, "#166534");
-  pdf.text("PAID", right - 16, y + 10.3, { align: "center" });
+  write("PAID", right - 16, y + 10.3, { align: "center" });
   y += 24;
 
   row("Customer", o.customer + " · phone ending " + o.phone_end);
   row("Ordered", time(o.created));
   row("Confirmed", time(o.reviewed!));
-  if (o.preferred) row("Preferred pickup", pickupTime(o.preferred));
+  if (o.preferred) row("Preferred pickup", pickupTime(o.preferred), true);
   if (o.quote.address) row("Pickup address", o.quote.address);
 
   // Item table: name, quantity, unit price and amount.
   function tableHead() {
     box(y, 8, "#f4f1ee");
-    style(8, true, "#6e6660");
-    pdf.text("ITEM", left + 3, y + 5.3);
-    pdf.text("QTY", 86, y + 5.3, { align: "right" });
-    pdf.text("PRICE", 108, y + 5.3, { align: "right" });
-    pdf.text("AMOUNT", right - 3, y + 5.3, { align: "right" });
+    style(8, false, "#6e6660");
+    write("ITEM", left + 3, y + 5.3);
+    write("QTY", 86, y + 5.3, { align: "right" });
+    write("PRICE", 108, y + 5.3, { align: "right" });
+    write("AMOUNT", right - 3, y + 5.3, { align: "right" });
     y += 13;
   }
   y += 2;
@@ -175,7 +238,7 @@ async function downloadPdf(o: Order) {
   tableHead();
   for (const item of o.quote.lines) {
     style(9.5);
-    const name: string[] = pdf.splitTextToSize(item.name, 62);
+    const name: string[] = wrap(item.name, 62);
     const height = name.length * 4.5 + 3;
     if (y + height > 196) {
       pdf.addPage();
@@ -183,11 +246,11 @@ async function downloadPdf(o: Order) {
       tableHead();
       style(9.5);
     }
-    pdf.text(String(item.quantity), 86, y, { align: "right" });
-    pdf.text(rupees(item.price), 108, y, { align: "right" });
-    pdf.text(rupees(item.amount), right - 3, y, { align: "right" });
+    write(String(item.quantity), 86, y, { align: "right" });
+    write(rupees(item.price), 108, y, { align: "right" });
+    write(rupees(item.amount), right - 3, y, { align: "right" });
     for (const part of name) {
-      pdf.text(part, left + 3, y);
+      write(part, left + 3, y);
       y += 4.5;
     }
     pdf.setDrawColor("#e7e2de");
@@ -199,16 +262,16 @@ async function downloadPdf(o: Order) {
   row("Subtotal", rupees(o.quote.subtotal));
   box(y - 1, 11, "#c44408");
   style(12, true, "#ffffff");
-  pdf.text("Total paid", left + 4, y + 6);
-  pdf.text(rupees(o.quote.total), right - 4, y + 6, { align: "right" });
+  write("Total paid", left + 4, y + 6);
+  write(rupees(o.quote.total), right - 4, y + 6, { align: "right" });
   y += 17;
   row("Payment method", "UPI");
   if (o.utr) row("UTR", o.utr);
   row("Payment status", "Verified by the business");
 
   y += 7;
-  room(20);
-  centred("Thank you for ordering from " + o.quote.business + ".", 10, true);
+  room(12);
+  centred("Thank you for ordering from " + o.quote.business + ".", 9);
   centred("We look forward to serving you again!", 9);
   y += 2;
   centred("Powered by MenuPetal", 8, false, "#9a928c");
