@@ -1,5 +1,6 @@
 import { canOrder } from "./billingUtils";
-import { dishOptions, estimate, type Cart } from "./orders";
+import { dishOptions, estimate, type Cart, money, openAt, businessNow } from "./orders";
+import { recentOrder } from "./takeawayText";
 import { Quantity } from "./Quantity";
 import { fontUrl } from "./menuFonts";
 import { useDishPhotos } from "./useDishPhotos";
@@ -244,7 +245,9 @@ function MenuPage({
           if (stale || access.error) return;
           row.ordering_enabled = access.data === true;
         }
-        if (!stale) set((old) => old && { ...old, r: row });
+        // Pick up sold-out dishes and price changes without a manual reload.
+        const menu = await loadMenu(publicId!, true);
+        if (!stale) set((old) => old && { ...old, r: row, m: menu });
       } finally {
         checking = false;
       }
@@ -381,11 +384,7 @@ export function MenuView({
   const Root = embedded ? "div" : "main";
   const [q, search] = useState(""),
     [diet, filter] = useState("All");
-  const price = new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: r.currency_code,
-    minimumFractionDigits: 0,
-  });
+  const price = (value: number) => money(value, r.currency_code);
   const dishes = useMemo(() => visibleDishes(m), [m]);
   const [cart, setCart] = useState<Cart>({});
   const [dialog, open] = useState<"cart" | "custom" | null>(null);
@@ -514,14 +513,27 @@ export function MenuView({
             {[
               pickup && !r.delivery_enabled && "Takeaway",
               r.delivery_enabled &&
-                "Delivery estimate " + price.format(r.delivery_fee || 0),
-              hasCart &&
+                "Delivery estimate " + price(r.delivery_fee || 0),
+              r.delivery_enabled &&
                 !!r.minimum_order &&
-                "Min. " + price.format(r.minimum_order),
+                "Delivery min. " + price(r.minimum_order),
             ]
               .filter(Boolean)
               .join(" · ")}
           </p>
+          {hasCart && !openAt(r, businessNow(r.time_zone || "UTC")) && (
+            <p role="status" className="notice">
+              <strong>Closed now.</strong> You can order for a later time.
+            </p>
+          )}
+          {recentOrder(r.id) && (
+            <a
+              className="underline font-semibold text-sm"
+              href={"/takeaway#" + recentOrder(r.id)}
+            >
+              View your recent order
+            </a>
+          )}
           {r.custom_orders && (
             <Button
               type="button"
@@ -687,13 +699,18 @@ export function MenuView({
                             {option.label}
                           </span>
                         )}
-                        {price.format(option.price)}
+                        {price(option.price)}
                         {!option.available && (
                           <strong className="bg-red-50 text-red-800 text-xs px-2 py-1 rounded-md">
                             SOLD OUT
                           </strong>
                         )}
                       </div>
+                      {ordering && hasCart && !option.available && (
+                        <Button type="button" variant="outline" disabled>
+                          Add
+                        </Button>
+                      )}
                       {ordering && hasCart && option.available && (
                         <div className="pt-1">
                           <Quantity
@@ -755,7 +772,7 @@ export function MenuView({
               <ShoppingBag aria-hidden />
               View cart ({count})
             </span>
-            <span>{price.format(bill.subtotal)}</span>
+            <span>{price(bill.subtotal)}</span>
           </button>
         </div>
       )}

@@ -1,55 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { db, message, type Restaurant } from "./data";
-import { type Quote, type Cart, whatsappLink } from "./orders";
+import { type Quote } from "./orders";
 import { Button } from "./shared";
-import { canOrder } from "./billingUtils";
 import { paymentImage, paymentQr } from "./upi";
-import { rupees } from "./site";
-
-type Request = {
-  quote: Quote;
-  preferred?: string;
-  status: string;
-  number?: string;
-  reason?: string;
-  created: string;
-  reviewed?: string;
-};
-type Pending = Request & {
-  id: string;
-  customer: string;
-  phone: string;
-  utr: string;
-  upi: string;
-  instructions: string;
-  has_proof: boolean;
-  created_at: string;
-};
-
-function summary(q: Quote) {
-  return [
-    q.business + " · Takeaway",
-    ...q.lines.map(
-      (l) =>
-        l.name +
-        " × " +
-        l.quantity +
-        " @ " +
-        rupees(l.price) +
-        " = " +
-        rupees(l.amount),
-    ),
-    "Total " + rupees(q.total),
-    q.address && "Collect from " + q.address,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
+import { rememberOrder, rupees, summary } from "./takeawayText";
 
 export function TakeawayPayment({
   r,
-  cart,
+  hold,
   quote,
   details,
   back,
@@ -57,7 +15,7 @@ export function TakeawayPayment({
   wait,
 }: {
   r: Restaurant;
-  cart: Cart;
+  hold: string;
   quote: Quote;
   details: FormData;
   back: () => void;
@@ -79,11 +37,8 @@ export function TakeawayPayment({
     wait(true);
     fail("");
     try {
-      const { data, error } = await db!.rpc("submit_takeaway", {
-        rid: r.id,
-        quantities: cart,
-        expected: quote,
-        vpa,
+      const { data, error } = await db!.rpc("submit_held_takeaway", {
+        hold_id: hold,
         buyer: details.get("customer"),
         contact: details.get("phone"),
         preferred_time: details.get("when"),
@@ -92,6 +47,7 @@ export function TakeawayPayment({
         ...(await paymentImage(form.get("proof"))),
       });
       if (error || !data) throw error || Error("Payment submission failed.");
+      rememberOrder(r.id, data);
       location.assign("/takeaway#" + data);
     } catch (err) {
       fail(
@@ -133,6 +89,10 @@ export function TakeawayPayment({
         />
       </label>
       <p className="notice">
+        If you have already paid, do not pay again. Submitting your reference
+        does not confirm the order yet.
+      </p>
+      <p className="notice">
         The business will check its bank account before confirming your order.
         Your contact details and payment reference will be shared with the
         business.
@@ -147,286 +107,5 @@ export function TakeawayPayment({
         </Button>
       </div>
     </form>
-  );
-}
-
-export default function Receipt() {
-  const [order, set] = useState<Request>(),
-    [error, fail] = useState(""),
-    [copied, copy] = useState(false);
-  useEffect(() => {
-    db!
-      .rpc("takeaway_receipt", { secret: location.hash.slice(1) })
-      .then(({ data, error }) => {
-        if (error || !data)
-          fail(
-            "Unable to load this receipt. Check your private link or contact the business.",
-          );
-        else set(data);
-      });
-  }, []);
-  const confirmed = order?.status === "confirmed";
-  const text = order
-    ? [
-        summary(order.quote),
-        order.preferred &&
-          "Preferred time " +
-            order.preferred.replace("T", " ") +
-            " " +
-            order.quote.zone,
-        confirmed
-          ? "Paid · Order " +
-            order.number +
-            "\nConfirmed " +
-            new Date(order.reviewed!).toLocaleString()
-          : order.status === "rejected"
-            ? "Payment rejected"
-            : "Payment pending verification",
-      ]
-        .filter(Boolean)
-        .join("\n")
-    : "";
-  return (
-    <main className="max-w-lg mx-auto p-4 my-6">
-      <section className="card space-y-4 break-words">
-        {order ? (
-          <>
-            <h1>
-              {confirmed
-                ? "Order confirmed"
-                : order.status === "rejected"
-                  ? "Payment rejected"
-                  : "Pending verification"}
-            </h1>
-            <p className="whitespace-pre-line">{text}</p>
-            {order.reason && <p>{order.reason}</p>}
-            {!confirmed && !order.reason && (
-              <p>
-                The business must verify your payment. Save this private link
-                and refresh to check for confirmation.
-              </p>
-            )}
-            <div className="grid gap-2">
-              {confirmed ? (
-                <Button asChild>
-                  <a
-                    download={"receipt-" + order.number + ".txt"}
-                    href={
-                      "data:text/plain;charset=utf-8," +
-                      encodeURIComponent(text)
-                    }
-                  >
-                    Download receipt
-                  </a>
-                </Button>
-              ) : (
-                <Button onClick={() => location.reload()}>Refresh</Button>
-              )}
-              <Button
-                variant="outline"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(location.href);
-                    copy(true);
-                  } catch {
-                    window.prompt("Copy your private link", location.href);
-                  }
-                }}
-              >
-                {copied ? "Link copied" : "Copy private link"}
-              </Button>
-              <Button asChild variant="outline">
-                <a
-                  href={whatsappLink(order.quote.phone, text)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Share with business on WhatsApp
-                </a>
-              </Button>
-            </div>
-          </>
-        ) : (
-          <p role="status">{error || "Loading receipt…"}</p>
-        )}
-      </section>
-    </main>
-  );
-}
-
-function PaymentReview({
-  row,
-  done,
-}: {
-  row: Pending;
-  done: (message: string) => void;
-}) {
-  const [proof, setProof] = useState(""),
-    [busy, wait] = useState(false),
-    [error, fail] = useState("");
-  async function action(kind: "view" | "approve" | "reject") {
-    const reason =
-      kind === "reject"
-        ? window.prompt(
-            "Why was this payment rejected? This is visible to the customer.",
-          )
-        : null;
-    if (kind === "reject" && !reason?.trim()) return;
-    if (
-      kind === "approve" &&
-      !confirm(
-        "Have you checked your bank account and matched " +
-          rupees(row.quote.total) +
-          " to UTR " +
-          row.utr +
-          "? This confirms the order.",
-      )
-    )
-      return;
-    wait(true);
-    fail("");
-    try {
-      const { data, error } =
-        kind === "view"
-          ? await db!.rpc("takeaway_proof", { request_id: row.id })
-          : await db!.rpc("review_takeaway", {
-              request_id: row.id,
-              approved: kind === "approve",
-              rejection: reason,
-            });
-      if (error) throw error;
-      if (kind === "view") {
-        if (!data) throw Error("Proof unavailable.");
-        setProof(data);
-      } else done(data ? "Confirmed order " + data : "Payment rejected.");
-    } catch (err) {
-      fail(message(err));
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <section className="card space-y-3 break-words">
-      <h3>
-        {row.customer} · {row.phone}
-      </h3>
-      <p>{new Date(row.created_at).toLocaleString()}</p>
-      <p className="whitespace-pre-line">{summary(row.quote)}</p>
-      {row.preferred && (
-        <p>
-          Preferred pickup {row.preferred.replace("T", " ")} ({row.quote.zone})
-        </p>
-      )}
-      <p>{row.instructions}</p>
-      <p className="notice">
-        UTR {row.utr} · {row.upi}
-      </p>
-      {proof && (
-        <img
-          src={proof}
-          className="max-h-96 object-contain"
-          alt="Payment screenshot"
-        />
-      )}
-      {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        {row.has_proof && !proof && (
-          <Button
-            disabled={busy}
-            variant="outline"
-            onClick={() => action("view")}
-          >
-            View screenshot
-          </Button>
-        )}
-        <Button disabled={busy} onClick={() => action("approve")}>
-          Verify and confirm
-        </Button>
-        <Button
-          disabled={busy}
-          variant="outline"
-          onClick={() => action("reject")}
-        >
-          Reject
-        </Button>
-      </div>
-    </section>
-  );
-}
-
-export function Orders({ r }: { r: Restaurant }) {
-  const [rows, set] = useState<Pending[]>(),
-    [notice, say] = useState(""),
-    [rev, reload] = useState(0);
-  const unlocked = canOrder(r.access);
-  useEffect(() => {
-    if (!unlocked) return;
-    let current = true;
-    db!.rpc("pending_takeaways", { rid: r.id }).then(({ data, error }) => {
-      if (current) {
-        if (error) say(message(error));
-        else set(data);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [r.id, rev, unlocked]);
-  if (!unlocked)
-    return (
-      <section className="card space-y-4">
-        <h2>Takeaway payments require Plus</h2>
-        <p>
-          Verify UPI payments and confirm takeaway orders. Plus also includes
-          WhatsApp enquiries for delivery and custom orders.
-        </p>
-        <Button asChild>
-          <Link to="/dashboard/billing?upgrade=whatsapp">Explore Plus</Link>
-        </Button>
-      </section>
-    );
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2>Pending takeaway payments</h2>
-        <Button variant="outline" onClick={() => reload(rev + 1)}>
-          Refresh
-        </Button>
-      </div>
-      <p>
-        Check each credit in your bank account. A screenshot or UTR alone cannot
-        confirm payment. Delivery and custom enquiries go directly to WhatsApp.
-      </p>
-      {notice && (
-        <p className="notice break-all" role="status">
-          {notice}
-        </p>
-      )}
-      {rows?.length === 0 &&
-        (!r.ordering_enabled ||
-        !r.pickup_enabled ||
-        !r.takeaway_upi ||
-        r.currency_code !== "INR" ? (
-          <p className="card">
-            Takeaway payments aren't set up.{" "}
-            <Link className="underline font-semibold" to="/dashboard/profile?section=ordering">
-              Set up in Ordering
-            </Link>{" "}
-            to verify advance UPI payments here.
-          </p>
-        ) : (
-          <p className="card">No payments awaiting verification.</p>
-        ))}
-      {rows?.map((row) => (
-        <PaymentReview
-          row={row}
-          key={row.id}
-          done={(msg) => {
-            say(msg);
-            reload(rev + 1);
-          }}
-        />
-      ))}
-    </>
   );
 }

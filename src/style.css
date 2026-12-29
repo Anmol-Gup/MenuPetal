@@ -528,6 +528,17 @@ input.appearance-color {
 .restaurant-menu[data-layout="Grid"] article:has(button) {
   padding-inline:.4rem;
 }
+.order-form .order-action {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: grid;
+  gap: .5rem;
+  margin-inline: -1.25rem;
+  padding: .75rem 1.25rem;
+  background: white;
+  border-top: 1px solid #ede7e0;
+}
 body:has(.order-form) { overflow:hidden; }
 
 @media (width < 64rem) {

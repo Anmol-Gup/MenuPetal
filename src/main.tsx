@@ -8,7 +8,7 @@ import { Busy } from "./shared";
 import { Auth } from "./Auth";
 import Legal from "./Legal";
 import { policies } from "./site";
-const Receipt = lazy(() => import("./Takeaway"));
+const Receipt = lazy(() => import("./Receipt"));
 const PublicMenu = lazy(() => import("./Menu"));
 const Home = lazy(() => import("./Home"));
 const Dashboard = lazy(() => import("./Dashboard"));

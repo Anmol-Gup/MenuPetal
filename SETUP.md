@@ -159,3 +159,7 @@ Apply [019_subscription_changes.sql](supabase/migrations/019_subscription_change
 - Starter upgrades use verified payment records and unused calendar days in India. Confirm the current amount in the admin screen before collecting payment.
 - A verified Plus-to-Starter change starts at Plus expiry or verification, whichever is later. Until the scheduled change takes effect, further payments are blocked. Prepaid Starter periods beyond the current period resume after a Plus upgrade.
 - Cancellation stops upcoming renewal reminders. The paid term and published menu stay active until expiry. Owners can undo cancellation or renew manually. No automatic charges or refunds are issued.
+
+Apply [022_delivery_minimum.sql](supabase/migrations/022_delivery_minimum.sql) after 021, then deploy the frontend. The minimum order then applies to delivery only.
+
+Apply [023_order_flow.sql](supabase/migrations/023_order_flow.sql) after 022 and **before** deploying the frontend. It adds short order numbers, ready and collected stages, and keeps paid orders when a dish or price changes during payment.

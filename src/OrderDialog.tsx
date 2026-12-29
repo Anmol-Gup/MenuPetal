@@ -16,6 +16,9 @@ import {
   orderText,
   whatsappLink,
   methods,
+  money,
+  openAt,
+  daysAhead,
   type Method,
   type Cart,
 } from "./orders";
@@ -52,7 +55,11 @@ export default function OrderDialog({
         ? "delivery"
         : options[0],
   );
-  const [payment, pay] = useState<{ quote: Quote; details: FormData }>();
+  const [payment, pay] = useState<{
+    hold: string;
+    quote: Quote;
+    details: FormData;
+  }>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const [copyResult, setCopyResult] = useState<{
@@ -66,12 +73,11 @@ export default function OrderDialog({
   const bill = custom
     ? null
     : estimate(dishes, cart, method === "delivery" ? r.delivery_fee || 0 : 0);
-  const money = new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: r.currency_code,
-    minimumFractionDigits: 2,
-  });
-  const tooSmall = bill && bill.subtotal < minimum;
+  const price = (value: number) => money(value, r.currency_code);
+  const tooSmall =
+    method === "delivery" && !!bill && bill.subtotal < minimum;
+  // Custom requests are quotes for a later date, so hours don't block them.
+  const closed = !custom && !openAt(r, businessNow(zone));
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     e.stopPropagation();
@@ -101,11 +107,21 @@ export default function OrderDialog({
         );
       f.set("phone", phone.number);
     }
+    if (get("when") && get("when") > daysAhead(zone, custom ? 90 : 7))
+      return fail(
+        "Choose a date within the next " + (custom ? 90 : 7) + " days.",
+      );
     if (
       (custom && !get("when")) ||
       (get("when") && get("when") <= businessNow(zone))
     )
       return fail("Choose a future date and time in " + zone + ".");
+    if (!custom && !openAt(r, get("when") || businessNow(zone)))
+      return fail(
+        get("when")
+          ? "We’re closed at that time. Choose a time within opening hours."
+          : "Closed now. Choose a preferred time within opening hours.",
+      );
     const copyOnly =
       (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
       "copy";
@@ -151,7 +167,18 @@ export default function OrderDialog({
           return fail(
             "Payment details changed. Refresh the menu before paying.",
           );
-        pay({ quote: data, details: f });
+        const started = await db.rpc("start_takeaway", {
+          rid: r.id,
+          quantities: cart,
+          vpa: r.takeaway_upi,
+        });
+        if (started.error || !started.data)
+          return fail("Couldn’t start the payment. Please try again.");
+        pay({
+          hold: started.data.hold,
+          quote: started.data.quote,
+          details: f,
+        });
         return;
       }
       const message = orderText(data, method, f, custom, !!photo);
@@ -192,7 +219,7 @@ export default function OrderDialog({
       {payment && (
         <TakeawayPayment
           r={r}
-          cart={cart}
+          hold={payment.hold}
           quote={payment.quote}
           details={payment.details}
           back={() => pay(undefined)}
@@ -218,7 +245,7 @@ export default function OrderDialog({
                 >
                   <div className="min-w-0 flex-1 basis-32">
                     <strong>{item.name}</strong>
-                    <p className="text-sm">{money.format(item.price)} each</p>
+                    <p className="text-sm">{price(item.price)} each</p>
                   </div>
                   <Quantity
                     name={item.name}
@@ -304,20 +331,20 @@ export default function OrderDialog({
             {bill && (
               <div className="rounded-xl bg-stone-50 p-3 space-y-2 text-sm">
                 <div className="flex justify-between">
-                  Subtotal <span>{money.format(bill.subtotal)}</span>
+                  Subtotal <span>{price(bill.subtotal)}</span>
                 </div>
                 {method === "delivery" && (
                   <div className="flex justify-between">
                     Estimated delivery charge{" "}
-                    <span>{money.format(bill.fee)}</span>
+                    <span>{price(bill.fee)}</span>
                   </div>
                 )}
-                <strong className="flex justify-between text-base">
-                  Estimated total <span>{money.format(bill.total)}</span>
+                <strong className="flex justify-between text-xl">
+                  Estimated total <span>{price(bill.total)}</span>
                 </strong>
                 {tooSmall && (
                   <p role="status">
-                    Add {money.format(minimum - bill.subtotal)} more to reach
+                    Add {price(minimum - bill.subtotal)} more to reach
                     the minimum order before delivery.
                   </p>
                 )}
@@ -343,14 +370,33 @@ export default function OrderDialog({
                 placeholder="Include country code"
               />
             </label>
+            {method === "delivery" && (
+              <label>
+                Delivery address *
+                <textarea
+                  name="address"
+                  autoComplete="street-address"
+                  required
+                  maxLength={300}
+                  placeholder="House or flat, street, area, landmark"
+                />
+              </label>
+            )}
+            {closed && (
+              <p role="status" className="notice">
+                <strong>Closed now.</strong> To order for later, choose a time
+                within opening hours.
+              </p>
+            )}
             <label>
               {custom ? "Required" : "Preferred"} date and time{" "}
-              {custom ? "*" : "(optional)"} ({zone})
+              {custom || closed ? "*" : "(optional)"} ({zone})
               <input
                 type="datetime-local"
                 name="when"
-                required={custom}
+                required={custom || closed}
                 min={businessNow(zone)}
+                max={daysAhead(zone, custom ? 90 : 7)}
               />
             </label>
             <label>
@@ -363,7 +409,7 @@ export default function OrderDialog({
                   pickup:
                     "Pay the business by UPI. Your order is confirmed only after the business verifies payment.",
                   delivery:
-                    "Share your address in WhatsApp. Agree on delivery charges, payment and timing with the business.",
+                    "Agree on delivery charges, payment and timing with the business in WhatsApp.",
                   custom:
                     "Ask the business about availability, pricing, payment and collection or delivery.",
                 }[method]
@@ -375,30 +421,35 @@ export default function OrderDialog({
                 confirmed only when the business accepts it.
               </p>
             )}
-            {error && (
-              <p role="alert" className="text-red-800">
-                {error}
-              </p>
-            )}
             {preview ? (
               <p className="notice">
                 Preview only. Requests can be sent from the published menu.
               </p>
-            ) : method === "pickup" ? (
-              <Button type="submit" disabled={!!tooSmall || busy || checking}>
-                Continue to UPI payment
-              </Button>
             ) : (
-              <>
-                <Button type="submit" disabled={!!tooSmall || busy || checking}>
-                  <MessageCircle aria-hidden />
-                  {busy ? "Checking…" : "Continue on WhatsApp"}
+              <div className="order-action">
+                {error && (
+                  <p role="alert" className="text-red-800">
+                    {error}
+                  </p>
+                )}
+                <Button type="submit" disabled={tooSmall || busy || checking}>
+                  {method !== "pickup" && <MessageCircle aria-hidden />}
+                  {busy
+                    ? "Checking…"
+                    : method === "pickup"
+                      ? "Continue to UPI payment"
+                      : "Continue on WhatsApp"}
+                  {bill && " · " + price(bill.total)}
                 </Button>
+              </div>
+            )}
+            {!preview && method !== "pickup" && (
+              <>
                 <Button
                   type="submit"
                   variant="outline"
                   value="copy"
-                  disabled={!!tooSmall || busy || checking}
+                  disabled={tooSmall || busy || checking}
                 >
                   <Copy className="size-4 shrink-0" aria-hidden />
                   Copy WhatsApp message

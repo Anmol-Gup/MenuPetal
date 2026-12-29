@@ -1208,6 +1208,79 @@ test("migration, publication and tenant isolation", async () => {
       (payment) => payment.reference === "CHATPAY01",
     ),
   );
+  await db.exec("reset role;reset app.uid");
+  await db.exec(
+    await readFile("supabase/migrations/022_delivery_minimum.sql", "utf8"),
+  );
+  await db.exec(
+    `reset role;reset app.uid;update restaurants set published=true,ordering_enabled=true,pickup_enabled=true,delivery_enabled=true,minimum_order=100000,takeaway_upi='shop@bank',currency_code='INR' where id='${seller.id}';set role anon`,
+  );
+  assert.equal((await quote("pickup")).fee, 0);
+  await assert.rejects(quote("delivery"), /minimum/);
+
+  // Order flow: held quotes, short numbers and pickup stages.
+  await db.exec("reset role;reset app.uid");
+  await db.exec(
+    await readFile("supabase/migrations/023_order_flow.sql", "utf8"),
+  );
+  const rpc = async (sql, args) => (await db.query(sql, args)).rows;
+  const start = async () =>
+    (
+      await rpc("select start_takeaway($1,$2,'shop@bank') as o", [
+        seller.id,
+        JSON.stringify(cart),
+      ])
+    )[0].o;
+  const pay = async (hold, utr) =>
+    (
+      await rpc(
+        "select submit_held_takeaway($1,'Asha','+919876543210',null,null,$2) as t",
+        [hold, utr],
+      )
+    )[0].t;
+  await db.exec("set role anon");
+  const holdOne = await start();
+  const holdTwo = await start();
+  const ticket1 = await pay(holdOne.hold, "555500000001");
+  await assert.rejects(pay(holdOne.hold, "555500000009"), /expired/);
+  await assert.rejects(pay(holdTwo.hold, "555500000001"), /already submitted/);
+  // The dish sells out after the second customer saw the payment QR.
+  await db.exec("reset role");
+  await db.query("update menu_items set available=false where id=$1", [
+    product.id,
+  ]);
+  await db.exec("set role anon");
+  await assert.rejects(start(), /no longer available/);
+  await pay(holdTwo.hold, "555500000002");
+  await assert.rejects(
+    rpc("select owner_takeaways($1)", [seller.id]),
+    /permission denied/,
+  );
+  await owner();
+  const orders = async () =>
+    (await rpc("select owner_takeaways($1) as o", [seller.id]))
+      .map((x) => x.o)
+      .filter((o) => o.utr.startsWith("5555"));
+  let [a1, a2] = await orders();
+  assert.equal(a1.changed, false);
+  assert.equal(a2.changed, true);
+  // Numbers follow confirmation order, not submission order.
+  await rpc("select review_takeaway($1,true,null)", [a2.id]);
+  await rpc("select review_takeaway($1,true,null)", [a1.id]);
+  await assert.rejects(rpc("select review_takeaway($1,true,null)", [a1.id]));
+  [a1, a2] = await orders();
+  assert.equal(a2.number, "MP-1001");
+  assert.equal(a1.number, "MP-1002");
+  await rpc("select advance_takeaway($1,'ready')", [a1.id]);
+  await rpc("select advance_takeaway($1,'collected')", [a1.id]);
+  [a1] = await orders();
+  assert.equal(a1.stage, "completed");
+  await db.exec("reset app.uid;set role anon");
+  const receipt = (await rpc("select takeaway_receipt($1) as o", [ticket1]))[0]
+    .o;
+  assert.equal(receipt.number, "MP-1002");
+  assert.equal(receipt.phone_end, "3210");
+  assert(receipt.collected && !("phone" in receipt) && !("utr" in receipt));
   await db.close();
 });
 
@@ -1217,7 +1290,7 @@ test("WhatsApp request details and international click-to-chat links", async () 
     await readFile("src/orders.ts", "utf8"),
     "orders.ts",
   );
-  const { orderText, whatsappLink, estimate } = await import(
+  const { orderText, whatsappLink, estimate, money, openAt } = await import(
     "data:text/javascript;base64," + Buffer.from(code).toString("base64")
   );
   const mixed = estimate(
@@ -1236,6 +1309,20 @@ test("WhatsApp request details and international click-to-chat links", async () 
     0,
   );
   assert.equal(mixed.total, 680);
+  assert.equal(money(59, "INR", "en-IN"), "₹59");
+  assert.equal(money(98.98, "INR", "en-IN"), "₹98.98");
+  assert.equal(money(100.5, "INR", "en-IN"), "₹100.50");
+  // 2026-12-28 is a Monday.
+  const shop = {
+    opening_hours: { Monday: ["11:00", "23:00"], Friday: ["18:00", "02:00"] },
+  };
+  assert(openAt(shop, "2026-12-28T11:00"));
+  assert(!openAt(shop, "2026-12-28T23:01"));
+  assert(!openAt(shop, "2026-12-29T12:00"));
+  assert(openAt(shop, "2027-01-02T01:30"));
+  assert(!openAt(shop, "2027-01-02T12:00"));
+  assert(openAt({}, "2026-12-29T03:00"));
+  assert(openAt({ ...shop, open_24_hours: true }, "2026-12-29T03:00"));
   const summary = orderText(
     { ...mixed, business: "Kitchen", currency: "INR" },
     "pickup",
@@ -1260,6 +1347,7 @@ test("WhatsApp request details and international click-to-chat links", async () 
     const form = new FormData();
     if (method !== "delivery") form.set("customer", "José");
     if (method === "pickup") form.set("phone", "+442079460018");
+    if (method === "delivery") form.set("address", "12 Test Street");
     if (method === "custom") {
       form.set("occasion", "Party");
       form.set("size", "1 kg");
@@ -1280,7 +1368,10 @@ test("WhatsApp request details and international click-to-chat links", async () 
     }
     if (method === "pickup") assert.match(message, /Phone: [+]442079460018/);
     if (method === "delivery")
-      assert.doesNotMatch(message, /Name:|Phone:|Delivery to:/);
+      {
+      assert.doesNotMatch(message, /Name:|Phone:/);
+      assert.match(message, /Address: 12 Test Street/);
+    }
   }
 });
 

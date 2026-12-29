@@ -370,7 +370,7 @@ export function OrderingSettings({
                 </label>
               </div>
               <p className="text-sm">
-                Set the minimum to 0 to accept any cart amount.
+                The minimum applies to delivery only. Set it to 0 to accept any amount.
                 {delivery &&
                   " Delivery fees are excluded from the minimum. Set the fee to 0 for free delivery."}
               </p>

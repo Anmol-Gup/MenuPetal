@@ -1,4 +1,4 @@
-import { Orders } from "./Takeaway";
+import { Orders } from "./Orders";
 import { MessageCircle } from "lucide-react";
 import { isOrderable } from "./orders";
 import { plans } from "./site";
