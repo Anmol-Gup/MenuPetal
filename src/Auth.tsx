@@ -3,7 +3,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { db, message, setup } from "./data";
 import { Brand, Busy, Button, useTitle } from "./shared";
-export function useUser() {
+export function useUser(field: "id" | "email" = "id") {
   const [user, set] = useState<string | null>();
   useEffect(() => {
     if (!db) {
@@ -11,10 +11,10 @@ export function useUser() {
       return;
     }
     const { data } = db.auth.onAuthStateChange((_, session) =>
-      set(session?.user.id ?? null),
+      set(session?.user[field] ?? null),
     );
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [field]);
   return user;
 }
 const titles = {

@@ -1,7 +1,8 @@
+import { useUser } from "./Auth";
 import { AdminBilling } from "./AdminBilling";
 import { AdminSubscription } from "./AdminSubscription";
 import {
-  billingMessage,
+  billingDrafts,
   paymentTerms,
   active,
   accessName,
@@ -87,7 +88,11 @@ export function PlanPanel({
     a,
   );
   const planPhone = a?.suspended ? contact.whatsapp : contact.salesWhatsapp;
-  const request = billingMessage(r.name, a, choice, undefined, true);
+  const {
+    whatsapp: request,
+    subject,
+    body,
+  } = billingDrafts(r.name, useUser("email"), a, choice);
   const encoded = encodeURIComponent(request);
   return (
     <section className="card flex flex-wrap items-center justify-between gap-4">
@@ -160,8 +165,10 @@ export function PlanPanel({
                   href={
                     "mailto:" +
                     contact.email +
-                    "?subject=MenuPetal%20plan&body=" +
-                    encoded
+                    "?subject=" +
+                    encodeURIComponent(subject) +
+                    "&body=" +
+                    encodeURIComponent(body)
                   }
                 >
                   Email
@@ -179,7 +186,7 @@ export function PlanPanel({
           <textarea
             aria-label="Message to MenuPetal"
             className="text-sm"
-            rows={5}
+            rows={9}
             readOnly
             onFocus={(e) => e.target.select()}
             value={request}

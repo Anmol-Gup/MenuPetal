@@ -94,12 +94,13 @@ export function paymentTerms(
   return { amount, credit, description, renewal, downgrade };
 }
 
-export function billingMessage(
+type Selection = { name: string; amount: number; renewal: boolean };
+
+function supportMessage(
   business: string,
   access?: Access | null,
-  selection?: { name: string; amount: number; renewal: boolean },
+
   pending?: PaymentInfo,
-  requestUpi = false,
 ) {
   const greeting = "Hi MenuPetal, ";
   if (pending)
@@ -117,16 +118,6 @@ export function billingMessage(
       greeting +
       `could you confirm when ${business} will switch from Plus to Starter?`
     );
-  if (selection) {
-    const action = selection.renewal ? "renew" : "activate";
-    const plan = `${selection.name} for ${business} (${rupees(selection.amount)} for one month)`;
-    return (
-      greeting +
-      (requestUpi
-        ? `please send the UPI ID or QR code to ${action} ${plan}.`
-        : `could you help me ${action} ${plan}?`)
-    );
-  }
   if (access?.cancel_at_end)
     return (
       greeting +
@@ -138,4 +129,48 @@ export function billingMessage(
       `could you check the status of ${business}’s ${planName(access.plan)} plan?`
     );
   return greeting + `how do I activate a paid plan for ${business}?`;
+}
+
+export function billingDrafts(
+  business: string,
+  email: string | null | undefined,
+  access?: Access | null,
+  selection?: Selection,
+  pending?: PaymentInfo,
+) {
+  if (!selection || pending || access?.suspended || access?.starter_end) {
+    const text = supportMessage(business, access, pending);
+    return { whatsapp: text, subject: "MenuPetal billing support", body: text };
+  }
+  const action = selection.renewal ? "renew" : "activate";
+  const title = selection.renewal ? "Renewal" : "Activation";
+  const name = business.replace(/[\r\n]+/g, " ").trim();
+  const details = [
+    "Business: " + name,
+    ...(email ? ["Registered email: " + email] : []),
+    "Plan: " + selection.name,
+    "Billing cycle: Monthly",
+    "Amount: " + rupees(selection.amount),
+  ];
+  return {
+    subject: `Plan ${title} Request – ${selection.name} – ${name}`,
+    body: [
+      "Hello MenuPetal Team,",
+      "",
+      `I would like to ${action} the following subscription.`,
+      "",
+      ...details,
+      "",
+      `Please share the payment details and ${title.toLowerCase()} instructions.`,
+      "",
+      "Thank you.",
+    ].join("\r\n"),
+    whatsapp: [
+      `Hi MenuPetal, I’d like to ${action} my subscription.`,
+      "",
+      ...details,
+      "",
+      "Please share the UPI ID or QR code.",
+    ].join("\n"),
+  };
 }

@@ -1,3 +1,4 @@
+import { useUser } from "./Auth";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Check, Copy, RefreshCw, Mail, MessageCircle } from "lucide-react";
@@ -7,7 +8,7 @@ import { active, type Access } from "./Plans";
 import { contact, freePlan, plans, rupees, instagram } from "./site";
 import {
   dateLabel,
-  billingMessage,
+  billingDrafts,
   paymentTerms,
   periodName,
   planName,
@@ -262,6 +263,7 @@ export default function Billing({
   r: Restaurant;
   sync: (access?: Access, reason?: string) => void;
 }) {
+  const email = useUser("email");
   const [params] = useSearchParams();
   const [changing, setChanging] = useState(false);
   const [changeError, setChangeError] = useState("");
@@ -412,15 +414,14 @@ export default function Billing({
     });
   }
   const askingForUpi = !!chosen && canPay && !settings;
-  const request = encodeURIComponent(
-    billingMessage(
-      r.name,
-      access,
-      chosen && terms && canPay ? { name: chosen.name, ...terms } : undefined,
-      pending,
-      askingForUpi,
-    ),
+  const { whatsapp, subject, body } = billingDrafts(
+    r.name,
+    email,
+    access,
+    chosen && terms && canPay ? { name: chosen.name, ...terms } : undefined,
+    pending,
   );
+  const request = encodeURIComponent(whatsapp);
   const phone = contact.salesWhatsapp;
   const support = (
     <div className="space-y-3">
@@ -468,13 +469,9 @@ export default function Billing({
                   "mailto:" +
                   contact.email +
                   "?subject=" +
-                  encodeURIComponent(
-                    askingForUpi
-                      ? "MenuPetal UPI details"
-                      : "MenuPetal billing support",
-                  ) +
+                  encodeURIComponent(subject) +
                   "&body=" +
-                  request
+                  encodeURIComponent(body)
                 }
               >
                 <Mail size={18} aria-hidden />
