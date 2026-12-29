@@ -1294,6 +1294,14 @@ test("migration, publication and tenant isolation", async () => {
   assert.equal(receipt.number, "MP-1002");
   assert.equal(receipt.phone_end, "3210");
   assert(receipt.collected && !("phone" in receipt) && !("utr" in receipt));
+  await db.exec("reset role");
+  await db.exec(
+    await readFile("supabase/migrations/025_receipt_utr.sql", "utf8"),
+  );
+  await db.exec("set role anon");
+  const paid = (await rpc("select takeaway_receipt($1) as o", [ticket1]))[0].o;
+  assert.equal(paid.utr, "555500000001");
+  assert(!("phone" in paid));
   await db.close();
 });
 

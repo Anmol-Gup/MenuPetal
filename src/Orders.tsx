@@ -214,26 +214,6 @@ function OrderRow({
             </a>{" "}
             · {items} {items === 1 ? "item" : "items"}
           </p>
-          <ul>
-            {row.quote.lines.slice(0, 3).map((l) => (
-              <li key={l.id} className="flex gap-2">
-                <strong className="w-9 shrink-0 tabular-nums">
-                  {l.quantity} ×
-                </strong>
-                <span>{l.name}</span>
-              </li>
-            ))}
-          </ul>
-          {row.quote.lines.length > 3 && !open && (
-            <button
-              type="button"
-              className="font-semibold text-orange-800 underline py-1"
-              onClick={() => expand(true)}
-            >
-              + {row.quote.lines.length - 3} more{" "}
-              {row.quote.lines.length === 4 ? "dish" : "dishes"} ▾
-            </button>
-          )}
           {row.preferred && (
             <p>
               <strong>Preferred pickup:</strong> {pickupTime(row.preferred)}

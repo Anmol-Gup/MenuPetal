@@ -165,3 +165,5 @@ Apply [022_delivery_minimum.sql](supabase/migrations/022_delivery_minimum.sql) a
 Apply [023_order_flow.sql](supabase/migrations/023_order_flow.sql) after 022 and **before** deploying the frontend. It adds short order numbers, ready and collected stages, and keeps paid orders when a dish or price changes during payment.
 
 Apply [024_delivery_area.sql](supabase/migrations/024_delivery_area.sql) to let owners add a delivery area note.
+
+Apply [025_receipt_utr.sql](supabase/migrations/025_receipt_utr.sql) to show the UTR on the private order page.

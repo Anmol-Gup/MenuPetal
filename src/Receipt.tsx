@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { db } from "./data";
 import { whatsappLink, type Quote } from "./orders";
 import {
@@ -20,6 +21,7 @@ type Order = {
   ready?: string;
   collected?: string;
   changed?: boolean;
+  utr?: string;
   customer?: string;
   phone_end?: string;
   logo?: string;
@@ -41,13 +43,18 @@ function headline(o: Order) {
 }
 
 // Signed links only work while the menu is published, so a logo is optional.
-async function logoData(path?: string) {
+async function logoLink(path?: string) {
   if (!path || !db) return "";
+  if (path.startsWith("https://")) return path;
+  const { data } = await db.storage
+    .from("menu-media")
+    .createSignedUrl(path, 3600);
+  return data?.signedUrl || "";
+}
+
+async function logoData(path?: string) {
   try {
-    const url = path.startsWith("https://")
-      ? path
-      : (await db.storage.from("menu-media").createSignedUrl(path, 600)).data
-          ?.signedUrl;
+    const url = await logoLink(path);
     if (!url) return "";
     const image = await createImageBitmap(await (await fetch(url)).blob());
     const canvas = document.createElement("canvas");
@@ -103,15 +110,30 @@ async function downloadPdf(o: Order) {
   y += 3;
   line("Subtotal " + rupees(o.quote.subtotal));
   line("Total paid " + rupees(o.quote.total), 13, true);
+  line("Payment method: UPI");
+  if (o.utr) line("UTR " + o.utr);
   line("Payment status: verified by the business");
   pdf.save("receipt-" + o.number + ".pdf");
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <p className="flex justify-between gap-4">
+      <span className="text-stone-600 shrink-0">{label}</span>
+      <span className="min-w-0 text-right font-semibold break-words">
+        {children}
+      </span>
+    </p>
+  );
 }
 
 export default function Receipt() {
   const [order, set] = useState<Order>(),
     [error, fail] = useState(""),
     [copied, copy] = useState(false),
-    [busy, wait] = useState(false);
+    [numberCopied, copyNumber] = useState(false),
+    [busy, wait] = useState(false),
+    [logo, setLogo] = useState("");
   const ticket = location.hash.slice(1);
   const load = useCallback(async () => {
     const { data, error } = await db!.rpc("takeaway_receipt", {
@@ -131,6 +153,11 @@ export default function Receipt() {
     void load();
   }, [load]);
   useEffect(() => {
+    logoLink(order?.logo)
+      .then(setLogo)
+      .catch(() => setLogo(""));
+  }, [order?.logo]);
+  useEffect(() => {
     if (finished) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) void load();
@@ -147,12 +174,15 @@ export default function Receipt() {
     );
   const confirmed = order.status === "confirmed";
   const rejected = order.status === "rejected";
-  const steps: [string, boolean][] = [
+  // Collecting straight away also stamps "ready" with the same time, so that
+  // does not count as the restaurant marking the order ready.
+  const ready = order.ready !== order.collected ? order.ready : undefined;
+  const steps: [string, boolean, string?][] = [
     ["Order submitted", true],
-    ["Payment verified", confirmed],
+    ["Payment verified", confirmed, order.reviewed],
     ["Order confirmed", confirmed],
-    ["Ready for pickup", !!order.ready],
-    ["Collected", !!order.collected],
+    ["Ready for pickup", !!ready, ready],
+    ["Collected", !!order.collected, order.collected],
   ];
   const share = [
     order.number && confirmed ? "Order " + order.number : "My takeaway order",
@@ -160,8 +190,8 @@ export default function Receipt() {
     receiptUrl(ticket),
   ].join("\n");
   return (
-    <main className="max-w-lg mx-auto p-4 my-6">
-      <section className="card space-y-4 break-words">
+    <main className="max-w-lg mx-auto p-2 sm:p-4 sm:my-6">
+      <section className="card space-y-5 break-words">
         <div
           className={
             "rounded-xl p-3 " +
@@ -175,7 +205,25 @@ export default function Receipt() {
         >
           <h1 className="text-2xl">{headline(order)}</h1>
           {confirmed && (
-            <p className="text-lg font-bold">Order {order.number}</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-3xl font-bold tracking-wide">{order.number}</p>
+              <Button
+                variant="outline"
+                className="print:hidden"
+                aria-label={"Copy order number " + order.number}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(order.number!);
+                    copyNumber(true);
+                  } catch {
+                    window.prompt("Copy your order number", order.number);
+                  }
+                }}
+              >
+                {numberCopied ? <Check size={16} /> : <Copy size={16} />}
+                {numberCopied ? "Copied" : "Copy"}
+              </Button>
+            </div>
           )}
           {!confirmed && !rejected && (
             <p>
@@ -191,17 +239,38 @@ export default function Receipt() {
           )}
         </div>
         {!rejected && (
-          <ol className="space-y-1 text-sm">
-            {steps.map(([name, done]) => (
-              <li key={name} className={done ? "font-bold" : "text-stone-500"}>
-                <span aria-hidden>{done ? "✓ " : "○ "}</span>
-                {name}
-                <span className="sr-only">{done ? " done" : " not yet"}</span>
+          <ol className="space-y-2 text-sm">
+            {steps.map(([name, done, at]) => (
+              <li
+                key={name}
+                className={
+                  "flex flex-wrap justify-between gap-x-3 " +
+                  (done ? "font-bold" : "text-stone-500")
+                }
+              >
+                <span>
+                  <span aria-hidden>{done ? "✓ " : "○ "}</span>
+                  {name}
+                  <span className="sr-only">{done ? " done" : " not yet"}</span>
+                </span>
+                {done && at && (
+                  <time dateTime={at} className="font-normal text-stone-600">
+                    {time(at)}
+                  </time>
+                )}
               </li>
             ))}
           </ol>
         )}
         <div>
+          {logo && (
+            <img
+              src={logo}
+              alt={order.quote.business + " logo"}
+              className="mb-2 size-16 rounded-full border object-cover"
+              onError={() => setLogo("")}
+            />
+          )}
           <h2 className="text-lg">{order.quote.business}</h2>
           <p className="text-sm">
             {order.customer} · phone ending {order.phone_end} · Takeaway ·{" "}
@@ -228,16 +297,49 @@ export default function Receipt() {
           {confirmed ? "Total paid" : "Total"}
           <span>{rupees(order.quote.total)}</span>
         </p>
-        <p className="text-sm">
-          {order.preferred &&
-            "Preferred pickup: " + pickupTime(order.preferred) + ". "}
-          {order.quote.address && "Collect from " + order.quote.address + ". "}
-          {order.contact && (
-            <a className="underline" href={"tel:" + order.contact}>
-              Call {order.contact}
-            </a>
+        <section
+          aria-labelledby="payment-heading"
+          className="rounded-xl border p-3 space-y-1 text-sm"
+        >
+          <h2 id="payment-heading" className="text-base">
+            Payment details
+          </h2>
+          <Detail label="Method">UPI</Detail>
+          <Detail label={confirmed ? "Amount paid" : "Amount"}>
+            {rupees(order.quote.total)}
+          </Detail>
+          {order.utr && <Detail label="UTR">{order.utr}</Detail>}
+          <Detail label="Status">
+            {confirmed
+              ? "Verified"
+              : rejected
+                ? "Not accepted"
+                : "Pending verification"}
+          </Detail>
+        </section>
+        <section
+          aria-labelledby="pickup-heading"
+          className="rounded-xl border p-3 space-y-1 text-sm"
+        >
+          <h2 id="pickup-heading" className="text-base">
+            Pickup information
+          </h2>
+          {order.preferred && (
+            <Detail label="Preferred time">
+              {pickupTime(order.preferred)}
+            </Detail>
           )}
-        </p>
+          {order.quote.address && (
+            <Detail label="Address">{order.quote.address}</Detail>
+          )}
+          {order.contact && (
+            <Detail label="Phone">
+              <a className="underline" href={"tel:" + order.contact}>
+                {order.contact}
+              </a>
+            </Detail>
+          )}
+        </section>
         {error && <p role="alert">{error}</p>}
         <div className="grid gap-2 print:hidden">
           {order.review && (
@@ -250,22 +352,23 @@ export default function Receipt() {
           {confirmed && (
             <>
               <Button
+                className="bg-[#c44408] hover:bg-[#a83a07]"
                 disabled={busy}
                 onClick={async () => {
                   wait(true);
                   try {
                     await downloadPdf(order);
                   } catch {
-                    fail("Couldn’t create the PDF. Try Print bill instead.");
+                    fail("Couldn’t create the PDF. Try Print receipt instead.");
                   } finally {
                     wait(false);
                   }
                 }}
               >
-                {busy ? "Preparing…" : "Download PDF receipt"}
+                {busy ? "Preparing…" : "Download receipt (PDF)"}
               </Button>
               <Button variant="outline" onClick={() => window.print()}>
-                Print bill
+                Print receipt
               </Button>
             </>
           )}
