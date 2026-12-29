@@ -366,100 +366,33 @@ function Pricing() {
             </article>
           ))}
         </div>
-        <section
-          aria-labelledby="activation-heading"
-          className="mx-auto max-w-4xl rounded-2xl border border-orange-200 bg-orange-100/70 p-5 sm:p-7"
-        >
-          <h3 id="activation-heading" className="text-2xl">
-            How do I activate a paid plan?
-          </h3>
-          <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              [
-                "Choose your plan",
-                "Open Billing & Plan in your dashboard and select Starter or Plus.",
-              ],
-              [
-                "Contact MenuPetal",
-                "Message us on WhatsApp or email to get our UPI ID or QR code.",
-              ],
-              [
-                "Complete your payment",
-                "Pay by UPI and reply with your transaction reference or screenshot in the same conversation.",
-              ],
-              [
-                "Get activated",
-                "We’ll verify your payment and activate your plan. You can then publish your menu.",
-              ],
-            ].map(([title, step], index) => (
-              <li key={title} className="flex gap-3 lg:flex-col">
-                <span
-                  aria-hidden
-                  className="grid size-8 shrink-0 place-items-center rounded-full bg-white font-bold text-orange-800"
-                >
-                  {index + 1}
-                </span>
-                <div>
-                  <strong>{title}</strong>
-                  <p className="mt-1 text-sm">{step}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-orange-200 pt-5">
-            <strong>
-              No automatic deductions. No hidden charges. Renew only when you
-              choose.
-            </strong>
-            <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Button asChild>
-                {contact.salesWhatsapp ? (
-                  <a
-                    href={
-                      "https://wa.me/" +
-                      contact.salesWhatsapp +
-                      "?text=" +
-                      encodeURIComponent(
-                        "Hi MenuPetal, I’d like to activate a monthly plan. Could you share the UPI payment details?",
-                      )
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <MessageCircle aria-hidden className="size-5 shrink-0" />
-                    Ask about plans on WhatsApp
-                  </a>
-                ) : (
-                  <a href="#contact">Contact our team</a>
-                )}
-              </Button>
-              <Button asChild>
-                <a
-                  href={
-                    "mailto:" +
-                    contact.email +
-                    "?subject=" +
-                    encodeURIComponent("MenuPetal plan activation") +
-                    "&body=" +
-                    encodeURIComponent(
-                      "Hi MenuPetal, please send me the UPI payment details to activate my plan.",
-                    )
-                  }
-                >
-                  <Mail aria-hidden />
-                  Email support
-                </a>
-              </Button>
-            </div>
-            <p className="text-sm">
-              Already paid? Check your activation status under{" "}
-              <Link className="font-semibold underline" to="/dashboard/billing">
-                Billing &amp; Plan
-              </Link>{" "}
-              in your dashboard.
-            </p>
-          </div>
-        </section>
+        <div className="grid justify-items-center gap-3 text-center">
+          <p>
+            <strong>No automatic deductions.</strong> Pay by UPI, and we
+            activate your plan after checking the payment.
+          </p>
+          <Button asChild variant="outline">
+            {contact.salesWhatsapp ? (
+              <a
+                href={
+                  "https://wa.me/" +
+                  contact.salesWhatsapp +
+                  "?text=" +
+                  encodeURIComponent(
+                    "Hi MenuPetal, I’d like to activate a monthly plan. Could you share the UPI payment details?",
+                  )
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle aria-hidden className="size-5 shrink-0" />
+                Ask about plans on WhatsApp
+              </a>
+            ) : (
+              <a href="#contact">Contact our team</a>
+            )}
+          </Button>
+        </div>
       </div>
     </section>
   );
