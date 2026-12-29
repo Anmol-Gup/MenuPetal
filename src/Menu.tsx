@@ -430,7 +430,7 @@ export function MenuView({
     <Button
       type="button"
       variant="outline"
-      className="text-orange-800"
+      className="menu-outline"
       onClick={() => open("custom")}
     >
       Request Custom Order

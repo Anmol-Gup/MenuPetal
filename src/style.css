@@ -314,6 +314,10 @@ footer nav a:hover {
 .restaurant-menu .menu-counter {
   color: var(--menu-ink);
 }
+.restaurant-menu button.menu-outline.border:not(.menu-selected) {
+  color: var(--menu-ink);
+  border-color: var(--menu-ink);
+}
 /* The button looks 40px tall but can be tapped over 44px. */
 .restaurant-menu .menu-add::after {
   content: "";
