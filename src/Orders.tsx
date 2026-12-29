@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
 import { db, message, type Restaurant } from "./data";
 import { whatsappLink, type Quote } from "./orders";
-import { receiptUrl, rupees } from "./takeawayText";
+import { pickupTime, receiptUrl, rupees } from "./takeawayText";
 import { canOrder } from "./billingUtils";
 import { Button } from "./shared";
 
@@ -196,10 +196,11 @@ function OrderRow({
           {row.stage === "pending" && (
             <>
               <Button disabled={busy} onClick={() => review(true)}>
-                Confirm
+                Verify &amp; Confirm
               </Button>
               <Button
                 variant="outline"
+                className="border-orange-700 bg-transparent text-orange-700"
                 disabled={busy}
                 onClick={() => review(false)}
               >
@@ -249,7 +250,11 @@ function OrderRow({
               </li>
             ))}
           </ul>
-          {row.preferred && <p>Pickup {row.preferred.replace("T", " ")}</p>}
+          {row.preferred && (
+            <p>
+              <strong>Preferred pickup:</strong> {pickupTime(row.preferred)}
+            </p>
+          )}
           {row.instructions && <p>{row.instructions}</p>}
           {row.changed && (
             <p className="rounded-lg bg-red-50 text-red-800 p-2">

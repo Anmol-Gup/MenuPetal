@@ -2,6 +2,20 @@ import { money, type Quote } from "./orders";
 
 export const rupees = (value: number) => money(value, "INR", "en-IN");
 
+// "2027-01-29T17:09" is already the restaurant's local time: format, don't convert.
+export function pickupTime(at: string) {
+  const [date, time] = at.split("T");
+  const day = new Date(date + "T00:00Z").toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const [hour, minute] = time.split(":");
+  const h = Number(hour);
+  return `${day} · ${h % 12 || 12}:${minute} ${h < 12 ? "AM" : "PM"}`;
+}
+
 export function summary(q: Quote) {
   return [
     q.business + " · Takeaway",

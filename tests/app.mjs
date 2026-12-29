@@ -1218,6 +1218,19 @@ test("migration, publication and tenant isolation", async () => {
   assert.equal((await quote("pickup")).fee, 0);
   await assert.rejects(quote("delivery"), /minimum/);
 
+  await db.exec("reset role;reset app.uid");
+  await db.exec(
+    await readFile("supabase/migrations/024_delivery_area.sql", "utf8"),
+  );
+  await assert.rejects(
+    db.query("update restaurants set delivery_area=$1 where id=$2", [
+      "x".repeat(121),
+      seller.id,
+    ]),
+    /delivery_area/,
+  );
+  await db.exec("set role anon");
+
   // Order flow: held quotes, short numbers and pickup stages.
   await db.exec("reset role;reset app.uid");
   await db.exec(

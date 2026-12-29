@@ -46,6 +46,7 @@ export type Restaurant = {
   google_review_url?: string | null;
   pickup_enabled?: boolean;
   delivery_fee?: number;
+  delivery_area?: string | null;
   minimum_order?: number;
   custom_orders?: boolean;
   id: string;

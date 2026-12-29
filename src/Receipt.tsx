@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { db } from "./data";
 import { whatsappLink, type Quote } from "./orders";
-import { receiptUrl, rupees, summary } from "./takeawayText";
+import {
+  pickupTime,
+  receiptUrl,
+  rupees,
+  summary,
+} from "./takeawayText";
 import { Button } from "./shared";
 
 type Order = {
@@ -225,7 +230,7 @@ export default function Receipt() {
         </p>
         <p className="text-sm">
           {order.preferred &&
-            "Pickup " + order.preferred.replace("T", " ") + ". "}
+            "Preferred pickup: " + pickupTime(order.preferred) + ". "}
           {order.quote.address && "Collect from " + order.quote.address + ". "}
           {order.contact && (
             <a className="underline" href={"tel:" + order.contact}>

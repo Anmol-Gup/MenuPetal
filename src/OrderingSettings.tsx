@@ -54,7 +54,10 @@ export function orderingFields(
   }
   const description =
     String(f.get("business_description") || "").trim() || null;
+  const area = String(f.get("delivery_area") || "").trim() || null;
   return {
+    // Sent only when used, so saving works before the column exists.
+    ...(area || r?.delivery_area ? { delivery_area: area } : {}),
     ...(description || r?.business_description
       ? { business_description: description }
       : {}),
@@ -340,7 +343,7 @@ export function OrderingSettings({
               {error("takeaway_upi")}
               <p className="text-sm">
                 Customers pay this public UPI ID in advance. Takeaway requires
-                INR and a saved UPI ID. Verify bank credits under WhatsApp
+                INR and a saved UPI ID. Verify bank credits under Takeaway
                 Orders.
               </p>
             </div>
@@ -368,6 +371,21 @@ export function OrderingSettings({
                   />
                   {error("minimum_order")}
                 </label>
+              </div>
+              <div hidden={!delivery}>
+                <label>
+                  Delivery area (optional)
+                  <input
+                    name="delivery_area"
+                    defaultValue={r?.delivery_area || ""}
+                    placeholder="We deliver within 3 km of Civil Lines"
+                    maxLength={120}
+                  />
+                </label>
+                <p className="text-sm">
+                  Customers see this before entering their address. MenuPetal
+                  does not check the distance.
+                </p>
               </div>
               <p className="text-sm">
                 The minimum applies to delivery only. Set it to 0 to accept any amount.

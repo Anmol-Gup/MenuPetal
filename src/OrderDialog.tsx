@@ -370,6 +370,11 @@ export default function OrderDialog({
                 placeholder="Include country code"
               />
             </label>
+            {method === "delivery" && r.delivery_area && (
+              <p className="notice">
+                <strong>Delivery area:</strong> {r.delivery_area}
+              </p>
+            )}
             {method === "delivery" && (
               <label>
                 Delivery address *

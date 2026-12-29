@@ -163,3 +163,5 @@ Apply [019_subscription_changes.sql](supabase/migrations/019_subscription_change
 Apply [022_delivery_minimum.sql](supabase/migrations/022_delivery_minimum.sql) after 021, then deploy the frontend. The minimum order then applies to delivery only.
 
 Apply [023_order_flow.sql](supabase/migrations/023_order_flow.sql) after 022 and **before** deploying the frontend. It adds short order numbers, ready and collected stages, and keeps paid orders when a dish or price changes during payment.
+
+Apply [024_delivery_area.sql](supabase/migrations/024_delivery_area.sql) to let owners add a delivery area note.
