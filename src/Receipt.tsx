@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { db } from "./data";
 import { whatsappLink, type Quote } from "./orders";
+import regularFont from "./fonts/receipt-regular.ttf?url";
+import boldFont from "./fonts/receipt-bold.ttf?url";
 import {
   pickupTime,
   receiptUrl,
@@ -59,60 +61,157 @@ async function logoData(path?: string) {
     const image = await createImageBitmap(await (await fetch(url)).blob());
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 200;
-    canvas.getContext("2d")!.drawImage(image, 0, 0, 200, 200);
+    const paint = canvas.getContext("2d")!;
+    paint.arc(100, 100, 100, 0, Math.PI * 2);
+    paint.clip();
+    paint.drawImage(image, 0, 0, 200, 200);
     return canvas.toDataURL("image/png");
   } catch {
     return "";
   }
 }
 
+// The built-in PDF fonts have no rupee sign, so embed a small subset that does.
+async function fontData(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw Error("Font unavailable.");
+  let binary = "";
+  for (const byte of new Uint8Array(await response.arrayBuffer()))
+    binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
 async function downloadPdf(o: Order) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a5" });
-  // The built-in PDF fonts have no rupee sign.
-  const plain = (text: string) => text.replaceAll("₹", "Rs. ");
-  let y = 14;
-  function line(text: string, size = 10, bold = false) {
+  const [regular, bolder] = await Promise.all([
+    fontData(regularFont),
+    fontData(boldFont),
+  ]);
+  pdf.addFileToVFS("regular.ttf", regular);
+  pdf.addFont("regular.ttf", "receipt", "normal");
+  pdf.addFileToVFS("bold.ttf", bolder);
+  pdf.addFont("bold.ttf", "receipt", "bold");
+  const left = 12,
+    right = 136,
+    middle = 74;
+  let y = 0;
+  function style(size: number, bold = false, color = "#1e1a17") {
     pdf.setFontSize(size);
-    pdf.setFont("helvetica", bold ? "bold" : "normal");
-    for (const part of pdf.splitTextToSize(plain(text), 124)) {
-      if (y > 198) {
-        pdf.addPage();
-        y = 14;
-      }
-      pdf.text(part, 12, y);
-      y += size * 0.5;
+    pdf.setFont("receipt", bold ? "bold" : "normal");
+    pdf.setTextColor(color);
+  }
+  function room(height: number) {
+    if (y + height > 196) {
+      pdf.addPage();
+      y = 16;
     }
   }
+  function box(top: number, height: number, fill: string) {
+    pdf.setFillColor(fill);
+    pdf.roundedRect(left, top, right - left, height, 2, 2, "F");
+  }
+  function centred(text: string, size: number, bold = false, color?: string) {
+    style(size, bold, color);
+    for (const part of pdf.splitTextToSize(text, 110)) {
+      pdf.text(part, middle, y, { align: "center" });
+      y += size * 0.45;
+    }
+  }
+  // A label on the left and its value against the right edge.
+  function row(label: string, value: string) {
+    style(9, false, "#6e6660");
+    pdf.text(label, left, y);
+    style(9, true);
+    const parts: string[] = pdf.splitTextToSize(value, 80);
+    for (const part of parts) {
+      pdf.text(part, right, y, { align: "right" });
+      y += 4.8;
+    }
+  }
+
+  pdf.setFillColor("#c44408");
+  pdf.rect(0, 0, 148, 4, "F");
+  y = 12;
   const logo = await logoData(o.logo);
   if (logo) {
-    pdf.addImage(logo, "PNG", 116, 8, 20, 20);
+    pdf.addImage(logo, "PNG", middle - 9, y - 2, 18, 18);
+    y += 23;
+  } else y += 3;
+  centred(o.quote.business, 16, true);
+  for (const text of [o.quote.address, o.contact && "Phone " + o.contact])
+    if (text) centred(text, 9, false, "#6e6660");
+
+  y += 2;
+  box(y, 17, "#fdf3ec");
+  style(8, false, "#6e6660");
+  pdf.text("ORDER NUMBER · TAKEAWAY", left + 4, y + 6);
+  style(17, true, "#c44408");
+  pdf.text(o.number || "", left + 4, y + 13);
+  pdf.setFillColor("#dcfce7");
+  pdf.roundedRect(right - 28, y + 5, 24, 8, 4, 4, "F");
+  style(10, true, "#166534");
+  pdf.text("PAID", right - 16, y + 10.3, { align: "center" });
+  y += 24;
+
+  row("Customer", o.customer + " · phone ending " + o.phone_end);
+  row("Ordered", time(o.created));
+  row("Confirmed", time(o.reviewed!));
+  if (o.preferred) row("Preferred pickup", pickupTime(o.preferred));
+  if (o.quote.address) row("Pickup address", o.quote.address);
+
+  // Item table: name, quantity, unit price and amount.
+  function tableHead() {
+    box(y, 8, "#f4f1ee");
+    style(8, true, "#6e6660");
+    pdf.text("ITEM", left + 3, y + 5.3);
+    pdf.text("QTY", 86, y + 5.3, { align: "right" });
+    pdf.text("PRICE", 108, y + 5.3, { align: "right" });
+    pdf.text("AMOUNT", right - 3, y + 5.3, { align: "right" });
+    y += 13;
   }
-  line(o.quote.business, 15, true);
-  if (o.quote.address) line(o.quote.address);
-  if (o.contact) line("Phone " + o.contact);
-  y += 6;
-  line("Order " + o.number + " · Takeaway", 13, true);
-  line("Ordered " + time(o.created));
-  line("Payment verified " + time(o.reviewed!));
-  line("Customer " + o.customer + " · phone ending " + o.phone_end);
-  y += 4;
-  for (const item of o.quote.lines)
-    line(
-      item.name +
-        "  " +
-        item.quantity +
-        " x " +
-        rupees(item.price) +
-        " = " +
-        rupees(item.amount),
-    );
-  y += 3;
-  line("Subtotal " + rupees(o.quote.subtotal));
-  line("Total paid " + rupees(o.quote.total), 13, true);
-  line("Payment method: UPI");
-  if (o.utr) line("UTR " + o.utr);
-  line("Payment status: verified by the business");
+  y += 2;
+  room(20);
+  tableHead();
+  for (const item of o.quote.lines) {
+    style(9.5);
+    const name: string[] = pdf.splitTextToSize(item.name, 62);
+    const height = name.length * 4.5 + 3;
+    if (y + height > 196) {
+      pdf.addPage();
+      y = 12;
+      tableHead();
+      style(9.5);
+    }
+    pdf.text(String(item.quantity), 86, y, { align: "right" });
+    pdf.text(rupees(item.price), 108, y, { align: "right" });
+    pdf.text(rupees(item.amount), right - 3, y, { align: "right" });
+    for (const part of name) {
+      pdf.text(part, left + 3, y);
+      y += 4.5;
+    }
+    pdf.setDrawColor("#e7e2de");
+    pdf.line(left, y - 1.5, right, y - 1.5);
+    y += 3;
+  }
+
+  room(48);
+  row("Subtotal", rupees(o.quote.subtotal));
+  box(y - 1, 11, "#c44408");
+  style(12, true, "#ffffff");
+  pdf.text("Total paid", left + 4, y + 6);
+  pdf.text(rupees(o.quote.total), right - 4, y + 6, { align: "right" });
+  y += 17;
+  row("Payment method", "UPI");
+  if (o.utr) row("UTR", o.utr);
+  row("Payment status", "Verified by the business");
+
+  y += 7;
+  room(20);
+  centred("Thank you for ordering from " + o.quote.business + ".", 10, true);
+  centred("We look forward to serving you again!", 9);
+  y += 2;
+  centred("Powered by MenuPetal", 8, false, "#9a928c");
   pdf.save("receipt-" + o.number + ".pdf");
 }
 
@@ -178,9 +277,9 @@ export default function Receipt() {
   // does not count as the restaurant marking the order ready.
   const ready = order.ready !== order.collected ? order.ready : undefined;
   const steps: [string, boolean, string?][] = [
-    ["Order submitted", true],
+    ["Order submitted", true, order.created],
     ["Payment verified", confirmed, order.reviewed],
-    ["Order confirmed", confirmed],
+    ["Order confirmed", confirmed, order.reviewed],
     ["Ready for pickup", !!ready, ready],
     ["Collected", !!order.collected, order.collected],
   ];
@@ -359,16 +458,13 @@ export default function Receipt() {
                   try {
                     await downloadPdf(order);
                   } catch {
-                    fail("Couldn’t create the PDF. Try Print receipt instead.");
+                    fail("Couldn’t create the PDF. Please try again.");
                   } finally {
                     wait(false);
                   }
                 }}
               >
                 {busy ? "Preparing…" : "Download receipt (PDF)"}
-              </Button>
-              <Button variant="outline" onClick={() => window.print()}>
-                Print receipt
               </Button>
             </>
           )}
