@@ -17,7 +17,7 @@ Create a digital menu for your restaurant, café, bakery or cloud kitchen. Guest
 | Starter | ₹49 | Publish your menu, share a QR code and request Google reviews |
 | Plus | ₹149 | Everything in Starter, plus takeaway UPI payments, receipts and WhatsApp enquiries |
 
-For takeaway, customers pay your UPI ID. Check your bank credit in **WhatsApp Orders** before confirming. Customers send delivery and custom requests themselves on WhatsApp.
+For takeaway, customers pay your UPI ID. Check your bank credit in **Takeaway Orders** before confirming. Customers send delivery and custom requests themselves on WhatsApp.
 
 ## Get started
 

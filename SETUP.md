@@ -83,7 +83,7 @@ Keep all `{{ .ConfirmationURL }}` placeholders intact. Preview both templates an
 
 Apply migrations in sequence through 020 before enabling checkout. The takeaway QR uses the restaurant’s UPI ID. Verify bank credits before approving payments.
 
-Plus owners can turn on requests in Business Portfolio → Ordering. For takeaway, use INR and save a business UPI ID, including for previously enabled pickup menus. Each customer pays that business directly. Verify the 12-digit UPI reference and amount against your bank under WhatsApp Orders. Screenshots are optional and deleted on review. Customers should save the private receipt link and refresh it after verification. If a payment succeeds but submission fails, reconcile directly with the business before making another payment.
+Plus owners can turn on requests in Business Portfolio → Ordering. For takeaway, use INR and save a business UPI ID, including for previously enabled pickup menus. Each customer pays that business directly. Verify the 12-digit UPI reference and amount against your bank under Takeaway Orders. Screenshots are optional and deleted on review. Customers should save the private receipt link and refresh it after verification. If a payment succeeds but submission fails, reconcile directly with the business before making another payment.
 
 Delivery and custom enquiries open a prefilled WhatsApp message. Customers send it manually and attach any reference photo directly in chat. Customers provide delivery addresses there. MenuPetal stores takeaway orders in the private schema. It does not store delivery or custom enquiries.
 

@@ -70,7 +70,11 @@ export function TakeawayPayment({
       )}
       <strong className="block break-all text-center">{vpa}</strong>
       <label className="block">
-        12-digit UPI reference (UTR)
+        12-digit payment reference number
+        <span className="block text-sm font-normal">
+          Open this payment in your UPI app and copy the number called “UTR”,
+          “UPI Ref No.” or “UPI transaction ID”.
+        </span>
         <input
           name="utr"
           required

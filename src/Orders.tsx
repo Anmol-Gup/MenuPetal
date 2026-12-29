@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Check, Copy } from "lucide-react";
 import { db, message, type Restaurant } from "./data";
 import { whatsappLink, type Quote } from "./orders";
 import { receiptUrl, rupees } from "./takeawayText";
@@ -62,11 +63,23 @@ function beep() {
   }
 }
 
-function Card({ row, done }: { row: Row; done: () => void }) {
+function OrderRow({
+  row,
+  fresh,
+  seen,
+  done,
+}: {
+  row: Row;
+  fresh: boolean;
+  seen: () => void;
+  done: () => void;
+}) {
   const [proof, setProof] = useState(""),
+    [open, expand] = useState(false),
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
-    [copied, copy] = useState(false);
+    [copied, copy] = useState(false),
+    [utrCopied, copyUtr] = useState(false);
   async function run(call: () => PromiseLike<{ error: unknown }>) {
     wait(true);
     fail("");
@@ -88,7 +101,8 @@ function Card({ row, done }: { row: Row; done: () => void }) {
       "\n" +
       rupees(row.quote.total) +
       "\nUTR " +
-      row.utr;
+      row.utr +
+      (row.changed ? "\nA dish or price changed during payment." : "");
     const reason = approved
       ? null
       : window.prompt(
@@ -112,11 +126,65 @@ function Card({ row, done }: { row: Row; done: () => void }) {
   }
   const advance = (step: "ready" | "collected") =>
     void run(() => db!.rpc("advance_takeaway", { request_id: row.id, step }));
+  const items = row.quote.lines.reduce((n, l) => n + l.quantity, 0);
+  const send = (
+    <Button asChild variant="outline">
+      <a
+        href={whatsappLink(row.phone, customerMessage(row))}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Send on WhatsApp
+      </a>
+    </Button>
+  );
   return (
-    <article className="card space-y-2 break-words content-start">
-      <div className="flex justify-between gap-2">
-        <strong className="text-2xl">{rupees(row.quote.total)}</strong>
-        <span className="text-sm">
+    <article
+      className={
+        "border-b last:border-0 p-3 break-words first:rounded-t-2xl last:rounded-b-2xl" +
+        (fresh ? " bg-amber-100" : "")
+      }
+      onClick={fresh ? seen : undefined}
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <strong className="text-lg w-24 tabular-nums">
+          {rupees(row.quote.total)}
+        </strong>
+        {row.number && <strong className="w-20">{row.number}</strong>}
+        <span className="inline-flex items-center gap-1">
+          <span className="font-semibold tabular-nums">UTR {row.utr}</span>
+          <Button
+            variant="ghost"
+            aria-label={"Copy UTR " + row.utr}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(row.utr);
+                copyUtr(true);
+                window.setTimeout(() => copyUtr(false), 2000);
+              } catch {
+                window.prompt("Copy the UTR", row.utr);
+              }
+            }}
+          >
+            {utrCopied ? <Check size={16} /> : <Copy size={16} />}
+            <span className="sr-only" role="status">
+              {utrCopied ? "Copied" : ""}
+            </span>
+          </Button>
+        </span>
+        {fresh && (
+          <strong className="rounded-full bg-orange-700 px-2 text-xs text-white">
+            New
+          </strong>
+        )}
+        <span className="min-w-0 grow">
+          {row.customer} · {items} {items === 1 ? "item" : "items"}
+          {row.changed && (
+            <strong className="text-red-800"> ⚠ Menu changed</strong>
+          )}
+          {row.ready_at && row.stage === "confirmed" && " · Ready"}
+        </span>
+        <span className="text-sm text-stone-600">
           {new Date(row.created_at).toLocaleString("en-IN", {
             day: "numeric",
             month: "short",
@@ -124,43 +192,81 @@ function Card({ row, done }: { row: Row; done: () => void }) {
             minute: "2-digit",
           })}
         </span>
+        <div className="flex flex-wrap gap-2">
+          {row.stage === "pending" && (
+            <>
+              <Button disabled={busy} onClick={() => review(true)}>
+                Confirm
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => review(false)}
+              >
+                Reject
+              </Button>
+            </>
+          )}
+          {row.stage === "confirmed" && (
+            <>
+              {!row.ready_at && (
+                <Button disabled={busy} onClick={() => advance("ready")}>
+                  Mark ready
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => advance("collected")}
+              >
+                Collected
+              </Button>
+              {send}
+            </>
+          )}
+          <Button
+            variant="ghost"
+            aria-expanded={open}
+            aria-label={"Details of " + row.customer + "’s order"}
+            onClick={() => expand(!open)}
+          >
+            <span aria-hidden>{open ? "▴" : "▾"}</span>
+          </Button>
+        </div>
       </div>
-      {row.number && <p className="font-bold">Order {row.number}</p>}
-      <p className="notice font-bold">UTR {row.utr}</p>
-      <p>
-        <strong>{row.customer}</strong> ·{" "}
-        <a className="underline" href={"tel:" + row.phone}>
-          {row.phone}
-        </a>
-      </p>
-      <ul>
-        {row.quote.lines.map((l) => (
-          <li key={l.id}>
-            {l.name} × {l.quantity}
-          </li>
-        ))}
-      </ul>
-      {row.preferred && <p>Pickup {row.preferred.replace("T", " ")}</p>}
-      {row.instructions && <p className="text-sm">{row.instructions}</p>}
-      {row.changed && (
-        <p className="rounded-lg bg-red-50 text-red-800 p-2 text-sm">
-          A dish or price changed while this customer was paying. Check the
-          items, then substitute, refund or confirm.
-        </p>
-      )}
-      {row.reason && <p className="text-sm">Rejected: {row.reason}</p>}
-      {proof && (
-        <img
-          src={proof}
-          className="max-h-96 object-contain"
-          alt="Payment screenshot"
-        />
-      )}
       {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        {row.stage === "pending" && (
-          <>
-            {row.has_proof && !proof && (
+      {open && (
+        <div className="mt-2 space-y-2 text-sm">
+          <p>
+            <a className="underline" href={"tel:" + row.phone}>
+              {row.phone}
+            </a>
+          </p>
+          <ul>
+            {row.quote.lines.map((l) => (
+              <li key={l.id}>
+                {l.name} × {l.quantity} · {rupees(l.amount)}
+              </li>
+            ))}
+          </ul>
+          {row.preferred && <p>Pickup {row.preferred.replace("T", " ")}</p>}
+          {row.instructions && <p>{row.instructions}</p>}
+          {row.changed && (
+            <p className="rounded-lg bg-red-50 text-red-800 p-2">
+              A dish or price changed while this customer was paying. Check the
+              items, then substitute, refund or confirm.
+            </p>
+          )}
+          {row.reason && <p>Rejected: {row.reason}</p>}
+          {proof && (
+            <img
+              src={proof}
+              className="max-h-96 object-contain"
+              alt="Payment screenshot"
+            />
+          )}
+          <div className="flex flex-wrap gap-2">
+            {row.stage === "pending" && row.has_proof && !proof && (
               <Button
                 variant="outline"
                 disabled={busy}
@@ -175,69 +281,54 @@ function Card({ row, done }: { row: Row; done: () => void }) {
                 View screenshot
               </Button>
             )}
-            <Button disabled={busy} onClick={() => review(true)}>
-              Verify and confirm
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => review(false)}
-            >
-              Reject
-            </Button>
-          </>
-        )}
-        {row.stage === "confirmed" && !row.ready_at && (
-          <Button disabled={busy} onClick={() => advance("ready")}>
-            Mark ready
-          </Button>
-        )}
-        {row.stage === "confirmed" && (
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => advance("collected")}
-          >
-            Mark collected
-          </Button>
-        )}
-        {row.stage !== "pending" && (
-          <>
-            <Button asChild variant="outline">
-              <a
-                href={whatsappLink(row.phone, customerMessage(row))}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Send on WhatsApp
-              </a>
-            </Button>
-            <Button
-              variant="outline"
-              onClick={async () => {
-                const text = customerMessage(row);
-                try {
-                  await navigator.clipboard.writeText(text);
-                  copy(true);
-                } catch {
-                  window.prompt("Copy this message", text);
-                }
-              }}
-            >
-              {copied ? "Message copied" : "Copy message"}
-            </Button>
-          </>
-        )}
-      </div>
+            {row.stage !== "pending" && (
+              <>
+                {row.stage !== "confirmed" && send}
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    const text = customerMessage(row);
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      copy(true);
+                    } catch {
+                      window.prompt("Copy this message", text);
+                    }
+                  }}
+                >
+                  {copied ? "Message copied" : "Copy message"}
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </article>
   );
 }
 
-export function Orders({ r }: { r: Restaurant }) {
+// Pending orders already shown on this device, so later ones stand out.
+const seenKey = (restaurant: string) => "menupetal:seen:" + restaurant;
+function seenOrders(restaurant: string): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(seenKey(restaurant)) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+export function Orders({
+  r,
+  onPending,
+}: {
+  r: Restaurant;
+  onPending: (count: number) => void;
+}) {
   const [rows, set] = useState<Row[]>(),
     [stage, show] = useState<Stage>("pending"),
     [query, search] = useState(""),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [fresh, setFresh] = useState<string[]>([]);
   const seen = useRef<Set<string> | null>(null);
   const unlocked = canOrder(r.access);
   const load = useCallback(async () => {
@@ -249,8 +340,19 @@ export function Orders({ r }: { r: Restaurant }) {
       .map((x) => x.id);
     if (seen.current && ids.some((id) => !seen.current!.has(id))) beep();
     seen.current = new Set(ids);
+    const before = seenOrders(r.id);
+    const unseen = ids.filter((id) => !before.includes(id));
+    if (unseen.length) {
+      setFresh((old) => [...old, ...unseen]);
+      try {
+        localStorage.setItem(seenKey(r.id), JSON.stringify(ids));
+      } catch {
+        // Without storage the highlight may repeat on the next visit.
+      }
+    }
+    onPending(ids.length);
     set(data);
-  }, [r.id]);
+  }, [r.id, onPending]);
   useEffect(() => {
     if (!unlocked) return;
     void load();
@@ -290,17 +392,7 @@ export function Orders({ r }: { r: Restaurant }) {
     r.currency_code !== "INR";
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2>Takeaway orders</h2>
-        <Button variant="outline" onClick={() => void load()}>
-          Refresh
-        </Button>
-      </div>
-      <p className="text-sm">
-        Delivery and custom enquiries go directly to WhatsApp. Keep this page
-        open to hear new orders.
-      </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {stages.map((s) => (
           <Button
             key={s}
@@ -311,22 +403,24 @@ export function Orders({ r }: { r: Restaurant }) {
             {s[0].toUpperCase() + s.slice(1)} ({count(s)})
           </Button>
         ))}
+        <label className="grow min-w-48">
+          <span className="sr-only">Search orders</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            placeholder="Search number, name, phone or UTR"
+          />
+        </label>
+        <Button variant="outline" onClick={() => void load()}>
+          Refresh
+        </Button>
       </div>
-      <label className="block">
-        <span className="sr-only">Search orders</span>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-          placeholder="Search order number, name, phone or UTR"
-        />
-      </label>
-      {stage === "pending" && !!list.length && (
-        <p className="notice">
-          Check your bank account before confirming. A screenshot or UTR isn’t
-          proof of payment.
-        </p>
-      )}
+      <p className="text-sm">
+        {stage === "pending" && "Check your bank before confirming. "}
+        Keep this page open to hear new orders. Delivery and custom requests
+        arrive in WhatsApp.
+      </p>
       {error && (
         <p className="notice" role="alert">
           {error}
@@ -354,11 +448,19 @@ export function Orders({ r }: { r: Restaurant }) {
           )}
         </p>
       )}
-      <div className="grid gap-3 xl:grid-cols-3 sm:grid-cols-2">
-        {list.map((row) => (
-          <Card key={row.id} row={row} done={() => void load()} />
-        ))}
-      </div>
+      {!!list.length && (
+        <div className="rounded-2xl border bg-white">
+          {list.map((row) => (
+            <OrderRow
+              key={row.id}
+              row={row}
+              fresh={row.stage === "pending" && fresh.includes(row.id)}
+              seen={() => setFresh((old) => old.filter((id) => id !== row.id))}
+              done={() => void load()}
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 }

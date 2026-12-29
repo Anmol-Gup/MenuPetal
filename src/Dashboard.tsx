@@ -6,9 +6,9 @@ import { useDashboardApp } from "./InstallApp";
 import { BackToTop } from "./shared";
 import Billing, { PlanComparison } from "./Billing";
 import { PlanAdmin } from "./Plans";
-import { menuActive } from "./billingUtils";
+import { canOrder, menuActive } from "./billingUtils";
 import { Link } from "react-router-dom";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Navigate,
   useNavigate,
@@ -54,7 +54,7 @@ const sections = [
   "My QR Code",
   "Settings",
   "Billing & Plan",
-  "WhatsApp Orders",
+  "Takeaway Orders",
 ];
 const pages = [
   "",
@@ -265,6 +265,30 @@ function Workspace({ user }: { user: string }) {
   }, [tab, list]);
   const r = list?.find((r) => r.id === rid);
   const needsSetup = !r;
+  const eligible = !!r && canOrder(r.access);
+  const [waiting, setWaiting] = useState<{ rid: string; count: number }>();
+  const pendingCount = eligible && waiting?.rid === r.id ? waiting.count : 0;
+  const countPending = useCallback(
+    (count: number) => setWaiting({ rid: rid!, count }),
+    [rid],
+  );
+  // The orders page reports its own count; elsewhere, ask only for the number.
+  useEffect(() => {
+    if (!eligible || tab === 7) return;
+    let current = true;
+    const check = () =>
+      db!
+        .rpc("pending_takeaways", { rid }, { head: true, count: "exact" })
+        .then(({ count, error }) => {
+          if (current && !error && count !== null) countPending(count);
+        });
+    void check();
+    const timer = window.setInterval(() => void check(), 30000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [rid, eligible, tab, countPending]);
   function updated(next: Restaurant) {
     set((prev) =>
       prev?.map((x) => (x.id === next.id ? { ...next, access: x.access } : x)),
@@ -346,6 +370,12 @@ function Workspace({ user }: { user: string }) {
             >
               <Icon />
               {name}
+              {i === 7 && pendingCount > 0 && (
+                <span className="ml-auto rounded-full bg-orange-700 px-2 text-xs font-bold text-white">
+                  {pendingCount}
+                  <span className="sr-only"> pending</span>
+                </span>
+              )}
               {locked && (
                 <LockKeyhole aria-hidden className="ml-auto" size={15} />
               )}
@@ -526,7 +556,7 @@ function Workspace({ user }: { user: string }) {
             </Button>
           </section>
         ) : tab === 7 ? (
-          <Orders key={r.id} r={r} />
+          <Orders key={r.id} r={r} onPending={countPending} />
         ) : tab === 4 ? (
           <QR
             key={rid}
