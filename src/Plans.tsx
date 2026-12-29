@@ -1,6 +1,7 @@
 import { AdminBilling } from "./AdminBilling";
 import { AdminSubscription } from "./AdminSubscription";
 import {
+  billingMessage,
   paymentTerms,
   active,
   accessName,
@@ -85,24 +86,8 @@ export function PlanPanel({
       : a?.plan || (r.ordering_enabled ? "whatsapp" : "digital"),
     a,
   );
-  const [email, setEmail] = useState("");
-  useEffect(() => {
-    db!.auth
-      .getSession()
-      .then(({ data }) => setEmail(data.session?.user.email || ""));
-  }, []);
   const planPhone = a?.suspended ? contact.whatsapp : contact.salesWhatsapp;
-  const request = [
-    a?.suspended || a?.starter_end
-      ? "Hi MenuPetal, I need help with my plan."
-      : "Hi MenuPetal, please send UPI payment details for my plan.",
-    r.name,
-    email,
-    r.id,
-    ...(a?.starter_end || a?.suspended
-      ? []
-      : [choice.name + " · " + rupees(choice.amount) + " due for one month"]),
-  ].join("\n");
+  const request = billingMessage(r.name, a, choice, undefined, true);
   const encoded = encodeURIComponent(request);
   return (
     <section className="card flex flex-wrap items-center justify-between gap-4">

@@ -1,4 +1,4 @@
-import { plans } from "./site";
+import { plans, rupees } from "./site";
 export type Payee = { upi: string; payee: string };
 export type PaymentInfo = {
   plan: string;
@@ -92,4 +92,50 @@ export function paymentTerms(
           ? " You control whether to accept WhatsApp requests."
           : " Starter includes menu publishing only.");
   return { amount, credit, description, renewal, downgrade };
+}
+
+export function billingMessage(
+  business: string,
+  access?: Access | null,
+  selection?: { name: string; amount: number; renewal: boolean },
+  pending?: PaymentInfo,
+  requestUpi = false,
+) {
+  const greeting = "Hi MenuPetal, ";
+  if (pending)
+    return (
+      greeting +
+      `could you check the pending ${rupees(pending.amount)} payment for ${business}’s ${planName(pending.plan)} plan?`
+    );
+  if (access?.suspended)
+    return (
+      greeting +
+      `how can I restore ${business}’s suspended ${planName(access.plan)} plan?`
+    );
+  if (access?.starter_end)
+    return (
+      greeting +
+      `could you confirm when ${business} will switch from Plus to Starter?`
+    );
+  if (selection) {
+    const action = selection.renewal ? "renew" : "activate";
+    const plan = `${selection.name} for ${business} (${rupees(selection.amount)} for one month)`;
+    return (
+      greeting +
+      (requestUpi
+        ? `please send the UPI ID or QR code to ${action} ${plan}.`
+        : `could you help me ${action} ${plan}?`)
+    );
+  }
+  if (access?.cancel_at_end)
+    return (
+      greeting +
+      `could you check the cancellation of ${business}’s ${planName(access.plan)} plan?`
+    );
+  if (access && access.plan !== "legacy")
+    return (
+      greeting +
+      `could you check the status of ${business}’s ${planName(access.plan)} plan?`
+    );
+  return greeting + `how do I activate a paid plan for ${business}?`;
 }

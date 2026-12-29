@@ -7,6 +7,7 @@ import { active, type Access } from "./Plans";
 import { contact, freePlan, plans, rupees, instagram } from "./site";
 import {
   dateLabel,
+  billingMessage,
   paymentTerms,
   periodName,
   planName,
@@ -412,18 +413,13 @@ export default function Billing({
   }
   const askingForUpi = !!chosen && canPay && !settings;
   const request = encodeURIComponent(
-    [
-      askingForUpi
-        ? "Hi MenuPetal, please send me your UPI ID or payment QR code."
-        : "Hi MenuPetal, I need help with billing.",
+    billingMessage(
       r.name,
-      chosen && terms && canPay
-        ? chosen.name + " · " + rupees(terms.amount) + " due for one month"
-        : "",
-      "Business ID " + r.id,
-    ]
-      .filter(Boolean)
-      .join("\n"),
+      access,
+      chosen && terms && canPay ? { name: chosen.name, ...terms } : undefined,
+      pending,
+      askingForUpi,
+    ),
   );
   const phone = contact.salesWhatsapp;
   const support = (
