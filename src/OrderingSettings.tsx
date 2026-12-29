@@ -20,9 +20,11 @@ export function orderingFields(
   r?: Restaurant,
 ) {
   const unlocked = canOrder(r?.access);
-  const enabled = unlocked && f.get("ordering_enabled") === "whatsapp";
+
   const delivery = f.has("delivery_enabled"),
-    pickup = f.has("pickup_enabled");
+    pickup = f.has("pickup_enabled"),
+    custom = f.has("custom_orders");
+  const enabled = unlocked && (pickup || delivery || custom);
   const upi = String(f.get("takeaway_upi") || "").trim();
   if (
     enabled &&
@@ -43,8 +45,6 @@ export function orderingFields(
   if (enabled && (!raw.startsWith("+") || !number?.isPossible() || number.ext))
     errors.order_whatsapp =
       "Enter a WhatsApp number with its country code, starting with +.";
-  if (enabled && !delivery && !pickup && !f.has("custom_orders"))
-    errors.pickup_enabled = "Choose at least one order type.";
   function amount(key: string) {
     const raw = String(f.get(key) || "0");
     if (enabled && !/^\d{1,10}(\.\d{1,2})?$/.test(raw))
@@ -65,12 +65,19 @@ export function orderingFields(
           delivery_enabled: delivery,
           pickup_enabled: pickup,
           ...(pickup && upi ? { takeaway_upi: upi } : {}),
-          delivery_fee: delivery ? amount("delivery_fee") : 0,
-          minimum_order: amount("minimum_order"),
-          custom_orders: f.has("custom_orders"),
+          ...(delivery ? { delivery_fee: amount("delivery_fee") } : {}),
+          ...(delivery || pickup
+            ? { minimum_order: amount("minimum_order") }
+            : {}),
+          custom_orders: custom,
         }
       : unlocked && r?.ordering_enabled
-        ? { ordering_enabled: false }
+        ? {
+            ordering_enabled: false,
+            pickup_enabled: false,
+            delivery_enabled: false,
+            custom_orders: false,
+          }
         : {}),
   };
 }
@@ -203,17 +210,24 @@ function LockedOrdering({ upgrade }: { upgrade: boolean }) {
 
 export function OrderingSettings({
   r,
-  enabled,
-  toggle,
   errors,
 }: {
   r?: Restaurant;
-  enabled: boolean;
-  toggle: (on: boolean) => void;
   errors: Record<string, string>;
 }) {
+  // Older browse-only records may still have pickup_enabled set by default.
+  const [services, setServices] = useState({
+    pickup_enabled: !!(r?.ordering_enabled && r.pickup_enabled),
+    delivery_enabled: !!(r?.ordering_enabled && r.delivery_enabled),
+    custom_orders: !!(r?.ordering_enabled && r.custom_orders),
+  });
+  const {
+    pickup_enabled: pickup,
+    delivery_enabled: delivery,
+    custom_orders: custom,
+  } = services;
+  const enabled = pickup || delivery || custom;
   // Re-evaluate access when a term starts or expires while the form stays open.
-  const [pickup, selectPickup] = useState(r?.pickup_enabled ?? true);
   const [tick, refresh] = useReducer((n) => n + 1, 0);
   const access = r?.access;
   useEffect(() => {
@@ -248,40 +262,54 @@ export function OrderingSettings({
         />
       ) : (
         <section className="card space-y-4">
-          <h2>WhatsApp ordering</h2>
-          <p className="text-sm">
-            Verify takeaway payments in WhatsApp Orders. Delivery and custom
-            requests open in WhatsApp.
-          </p>
-          <fieldset className="profile-grid order-modes">
-            <legend className="mb-2 font-semibold">
-              Accept WhatsApp requests?
+          <h2>Ordering preferences</h2>
+          <fieldset>
+            <legend className="text-sm mb-3">
+              Choose the services you offer. Leave all three unchecked to let
+              customers browse only.
             </legend>
-            {[false, true].map((on) => (
-              <label
-                key={String(on)}
-                className={
-                  "flex items-start rounded-xl p-4 gap-3 cursor-pointer border " +
-                  (on === enabled ? "bg-orange-50 border-orange-600" : "")
-                }
-              >
-                <input
-                  type="radio"
-                  name="ordering_enabled"
-                  value={on ? "whatsapp" : "browse"}
-                  checked={enabled === on}
-                  onChange={() => toggle(on)}
-                />
-                <span>
-                  {on ? "Enable WhatsApp ordering" : "Browse only"}
-                  <small className="block font-normal mt-1">
-                    {on
-                      ? "Choose takeaway, delivery or custom requests."
-                      : "Customers can browse products and prices without a cart."}
-                  </small>
-                </span>
-              </label>
-            ))}
+            <div className="divide-y">
+              {(
+                [
+                  [
+                    "pickup_enabled",
+                    "Takeaway",
+                    "Customers pay in advance by UPI. Verify the bank credit in Takeaway Payments before confirming.",
+                  ],
+                  [
+                    "delivery_enabled",
+                    "Delivery",
+                    "Customers send their cart on WhatsApp. Agree on the address, delivery charges and payment in chat.",
+                  ],
+                  [
+                    "custom_orders",
+                    "Custom orders",
+                    "Customers send their requirements on WhatsApp. You confirm availability, pricing and payment.",
+                  ],
+                ] as const
+              ).map(([key, title, description]) => (
+                <label
+                  className="flex gap-3 items-start cursor-pointer py-3"
+                  key={key}
+                >
+                  <input
+                    type="checkbox"
+                    className="shrink-0"
+                    name={key}
+                    checked={services[key]}
+                    onChange={(e) =>
+                      setServices({ ...services, [key]: e.target.checked })
+                    }
+                  />
+                  <span>
+                    {title}
+                    <span className="block mt-1 text-sm text-stone-600 font-normal">
+                      {description}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
           </fieldset>
           <div hidden={!enabled} className="space-y-4">
             <label className="block">
@@ -299,29 +327,9 @@ export function OrderingSettings({
               Use a public business number with the country code. Customers can
               see this number on your published menu.
             </p>
-            <div className="flex flex-wrap gap-5">
-              <label>
-                <input
-                  type="checkbox"
-                  name="pickup_enabled"
-                  checked={pickup}
-                  onChange={(e) => selectPickup(e.target.checked)}
-                />{" "}
-                Takeaway
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  name="delivery_enabled"
-                  defaultChecked={r?.delivery_enabled}
-                />{" "}
-                Delivery
-              </label>
-            </div>
-            {error("pickup_enabled")}
             <div hidden={!pickup}>
               <label>
-                Business UPI ID for takeaway
+                Business UPI ID for takeaway *
                 <input
                   name="takeaway_upi"
                   defaultValue={r?.takeaway_upi || ""}
@@ -336,47 +344,37 @@ export function OrderingSettings({
                 Orders.
               </p>
             </div>
-            <div className="profile-grid">
-              <label>
-                Estimated delivery charge
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  name="delivery_fee"
-                  defaultValue={r?.delivery_fee ?? 0}
-                />
-                {error("delivery_fee")}
-              </label>
-              <label>
-                Minimum order
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  name="minimum_order"
-                  defaultValue={r?.minimum_order ?? 0}
-                />
-                {error("minimum_order")}
-              </label>
+            <div hidden={!pickup && !delivery}>
+              <div className="profile-grid">
+                <label hidden={!delivery}>
+                  Estimated delivery charge
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="delivery_fee"
+                    defaultValue={r?.delivery_fee ?? 0}
+                  />
+                  {error("delivery_fee")}
+                </label>
+                <label>
+                  Minimum order
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="minimum_order"
+                    defaultValue={r?.minimum_order ?? 0}
+                  />
+                  {error("minimum_order")}
+                </label>
+              </div>
+              <p className="text-sm">
+                Set the minimum to 0 to accept any cart amount.
+                {delivery &&
+                  " Delivery fees are excluded from the minimum. Set the fee to 0 for free delivery."}
+              </p>
             </div>
-            <p className="text-sm">
-              Enter amounts in your menu currency. Delivery fees don’t count
-              toward the minimum order. Set the minimum to 0 to accept any
-              amount. Set the delivery fee to 0 for free delivery.
-            </p>
-            <label className="block">
-              <input
-                type="checkbox"
-                name="custom_orders"
-                defaultChecked={r?.custom_orders}
-              />{" "}
-              Allow custom order requests
-            </label>
-            <p className="text-sm">
-              Customers can ask for something special, like a birthday cake. You
-              reply on WhatsApp with the price and whether you can make it.
-            </p>
           </div>
         </section>
       )}

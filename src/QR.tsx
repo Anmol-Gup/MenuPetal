@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Copy, Download, RefreshCw } from "lucide-react";
 import { Button } from "./shared";
-import { permanentUrl, type Restaurant, message } from "./data";
+import { publicUrl, type Restaurant, message } from "./data";
 import { generate } from "./generate";
 async function poster(name: string, png: string, file: string) {
   const { jsPDF } = await import("jspdf");
@@ -51,7 +51,7 @@ export function Preview({ url }: { url: string }) {
   return src ? <img src={src} alt="Scan to open the sample menu" /> : null;
 }
 export default function QR({ r }: { r: Restaurant }) {
-  const url = permanentUrl(r.id),
+  const url = publicUrl(r.slug),
     file = r.slug + "-qr";
   const [size, resize] = useState(1600),
     [version, retry] = useState(0),
@@ -172,8 +172,8 @@ export default function QR({ r }: { r: Restaurant }) {
         </p>
       )}
       <small>
-        This permanent link uses your restaurant ID. You can change your menu
-        slug without reprinting this QR code.
+        This QR code uses your menu link. If you change it later, previously
+        printed codes will still open your menu.
       </small>
     </section>
   );

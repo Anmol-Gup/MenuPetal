@@ -397,25 +397,26 @@ export function Orders({ r }: { r: Restaurant }) {
         Check each credit in your bank account. A screenshot or UTR alone cannot
         confirm payment. Delivery and custom enquiries go directly to WhatsApp.
       </p>
-      {(!r.ordering_enabled ||
-        !r.pickup_enabled ||
-        !r.takeaway_upi ||
-        r.currency_code !== "INR") && (
-        <Link
-          className="notice block underline"
-          to="/dashboard/profile?section=ordering"
-        >
-          Set up takeaway and your UPI ID in Ordering
-        </Link>
-      )}
       {notice && (
         <p className="notice break-all" role="status">
           {notice}
         </p>
       )}
-      {rows?.length === 0 && (
-        <p className="card">No payments awaiting verification.</p>
-      )}
+      {rows?.length === 0 &&
+        (!r.ordering_enabled ||
+        !r.pickup_enabled ||
+        !r.takeaway_upi ||
+        r.currency_code !== "INR" ? (
+          <p className="card">
+            Takeaway payments aren't set up.{" "}
+            <Link className="underline font-semibold" to="/dashboard/profile?section=ordering">
+              Set up in Ordering
+            </Link>{" "}
+            to verify advance UPI payments here.
+          </p>
+        ) : (
+          <p className="card">No payments awaiting verification.</p>
+        ))}
       {rows?.map((row) => (
         <PaymentReview
           row={row}

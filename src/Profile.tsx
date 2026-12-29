@@ -101,7 +101,6 @@ export default function Profile({
   const [design, setDesign] = useState(initial);
   const [snapshot, setSnapshot] = useState(r);
   const appearanceOpen = !!r && panel === "Menu appearance";
-  const [ordering, setOrdering] = useState(!!r?.ordering_enabled);
   const [slug, setSlug] = useState(r?.slug || "");
   const [manual, edit] = useState(Boolean(r));
   const [status, setStatus] = useState("");
@@ -388,7 +387,7 @@ export default function Profile({
         ...r,
         ...reviewFields(f, {}, r),
         ...orderingFields(f, {}, r),
-        ordering_enabled: ordering && canOrder(r.access),
+        ...(!canOrder(r.access) ? { ordering_enabled: false } : {}),
         business_description: field("business_description"),
         name: field("name") || r.name,
         tagline: field("tagline"),
@@ -619,7 +618,7 @@ export default function Profile({
             </small>
             <p className="text-sm mt-1">
               {r
-                ? "Use the permanent link from My QR Code for printing. Your printed codes will still work if you change this URL."
+                ? "Download your QR code from My QR Code. Printed codes still work if you change this URL."
                 : "We suggest a link based on your business name. You can edit it."}
             </p>
           </div>
@@ -883,12 +882,7 @@ export default function Profile({
               )}
             </section>
             <section hidden={panel !== "Ordering"} className="space-y-4">
-              <OrderingSettings
-                r={r}
-                enabled={ordering}
-                toggle={setOrdering}
-                errors={errors}
-              />
+              <OrderingSettings r={r} errors={errors} />
             </section>
             <div hidden={panel !== "Google Reviews"}>
               <ReviewSettings r={r} error={errors.google_review_url} />

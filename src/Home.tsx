@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { contact, freePlan, plans, rupees, policies } from "./site";
 import { Link } from "react-router-dom";
 import {
@@ -589,6 +589,101 @@ function Footer() {
     </footer>
   );
 }
+function HomeHeader() {
+  const [open, setOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const close = () => setOpen(false);
+    function outside(event: Event) {
+      if (!header.current?.contains(event.target as Node)) close();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        close();
+        toggle.current?.focus();
+      }
+    }
+    desktop.addEventListener("change", close);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      desktop.removeEventListener("change", close);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  return (
+    <header
+      ref={header}
+      id="page-top"
+      tabIndex={-1}
+      className="wrap relative z-20 flex items-center justify-between outline-none"
+      onClick={(e) => {
+        if ((e.target as Element).closest("a")) setOpen(false);
+      }}
+    >
+      <Brand />
+      <button
+        ref={toggle}
+        type="button"
+        className="lg:hidden flex flex-col items-center justify-center gap-1.5 size-11 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100"
+        aria-label={open ? "Close navigation" : "Open navigation"}
+        aria-expanded={open}
+        aria-controls="home-navigation"
+        onClick={() => setOpen(!open)}
+      >
+        <span
+          className={`h-0.5 w-5 rounded-full bg-current motion-safe:transition-transform duration-200 ${open ? "translate-y-2 rotate-45" : ""}`}
+        />
+        <span
+          className={`h-0.5 w-5 rounded-full bg-current motion-safe:transition-opacity duration-200 ${open ? "opacity-0" : ""}`}
+        />
+        <span
+          className={`h-0.5 w-5 rounded-full bg-current motion-safe:transition-transform duration-200 ${open ? "-translate-y-2 -rotate-45" : ""}`}
+        />
+      </button>
+      <nav
+        id="home-navigation"
+        aria-label="Main navigation"
+        data-open={open}
+        className="lg:contents text-sm"
+      >
+        <div className="flex flex-col lg:flex-row lg:gap-6 font-semibold">
+          {Object.entries({
+            features: "Features",
+            ordering: "Ordering",
+            how: "How it works",
+            pricing: "Pricing",
+          }).map(([id, label]) => (
+            <a
+              key={id}
+              href={"#" + id}
+              className="max-lg:rounded-lg max-lg:px-3 max-lg:py-3 max-lg:hover:bg-orange-50 hover:text-orange-700"
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+        <div className="flex items-center gap-3 max-lg:border-t max-lg:mt-2 max-lg:pt-3">
+          <Link className="max-lg:px-3 max-lg:py-3" to="/login">
+            Login
+          </Link>
+          <Button asChild>
+            <Link className="max-lg:flex-1" to="/register">
+              Get Started <ArrowUpRight />
+            </Link>
+          </Button>
+        </div>
+      </nav>
+    </header>
+  );
+}
+
 export default function Home() {
   useTitle(
     "MenuPetal • QR menus, UPI takeaway payments & WhatsApp enquiries",
@@ -600,27 +695,7 @@ export default function Home() {
   }, []);
   return (
     <div className="bg-white">
-      <header
-        id="page-top"
-        tabIndex={-1}
-        className="outline-none wrap flex flex-wrap gap-3 items-center justify-between"
-      >
-        <Brand />
-        <nav className="hidden lg:flex gap-6 text-sm font-semibold">
-          <a href="#features">Features</a>
-          <a href="#ordering">Ordering</a>
-          <a href="#how">How it works</a>
-          <a href="#pricing">Pricing</a>
-        </nav>
-        <div className="flex items-center gap-3 text-sm">
-          <Link to="/login">Login</Link>
-          <Button asChild>
-            <Link to="/register">
-              Get Started <ArrowUpRight />
-            </Link>
-          </Button>
-        </div>
-      </header>
+      <HomeHeader />
       <main>
         <section className="wrap grid lg:grid-cols-2 gap-8 items-center hero">
           <div>
@@ -719,7 +794,7 @@ export default function Home() {
             "Where do I set up Google reviews?":
               "Open Business Portfolio → Google Reviews. Add your review link and personalise the message you share with customers. Both Starter and Plus include this feature.",
             "How do customers pay for food?":
-              "For takeaway, customers pay your UPI ID directly. Verify the credit in WhatsApp Orders to issue a receipt. Agree on other payments in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
+              "For takeaway, customers pay your UPI ID directly. Verify the credit in Takeaway Payments to issue a receipt. Agree on other payments in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
             "Can I accept custom requests without a shopping cart?":
               "Yes. With Plus, enable custom requests and leave takeaway and delivery off. Customers can ask about cakes, bulk orders or catering without seeing an automatic price.",
             "Can I change or cancel my plan?":

@@ -23,9 +23,6 @@ export const setup =
 export function publicUrl(slug: string) {
   return menuLink("/menu/" + slug);
 }
-export function permanentUrl(id: string) {
-  return menuLink("/r/" + id);
-}
 function menuLink(path: string) {
   const base = origin?.trim().replace(/\/$/, "");
   if (base && /^https:\/\/[a-z0-9.-]+$/i.test(base)) return base + path;
