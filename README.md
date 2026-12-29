@@ -7,7 +7,7 @@ Create a digital menu for your restaurant, café, bakery or cloud kitchen. Guest
 - Organise dishes by category and update photos, prices and availability.
 - Customise your menu with your logo, colours and fonts.
 - Share a printable QR code that stays the same when you edit your menu.
-- Collect Google reviews and accept takeaway, delivery or custom requests through WhatsApp.
+- Collect Google reviews, verify takeaway payments and handle WhatsApp enquiries.
 
 ## Plans
 
@@ -15,9 +15,9 @@ Create a digital menu for your restaurant, café, bakery or cloud kitchen. Guest
 | --- | ---: | --- |
 | Free | ₹0 | Build and preview your menu privately |
 | Starter | ₹49 | Publish your menu, share a QR code and request Google reviews |
-| Plus | ₹149 | Everything in Starter, plus a cart and pre-filled WhatsApp order messages |
+| Plus | ₹149 | Everything in Starter, plus takeaway UPI payments, receipts and WhatsApp enquiries |
 
-Customers tap **Send** in WhatsApp. Your business confirms each order and handles payment directly.
+For takeaway, customers pay your UPI ID. Check your bank credit in **WhatsApp Orders** before confirming. Customers send delivery and custom requests themselves on WhatsApp.
 
 ## Get started
 

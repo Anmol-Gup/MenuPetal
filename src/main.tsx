@@ -8,6 +8,7 @@ import { Busy } from "./shared";
 import { Auth } from "./Auth";
 import Legal from "./Legal";
 import { policies } from "./site";
+const Receipt = lazy(() => import("./Takeaway"));
 const PublicMenu = lazy(() => import("./Menu"));
 const Home = lazy(() => import("./Home"));
 const Dashboard = lazy(() => import("./Dashboard"));
@@ -47,6 +48,7 @@ createRoot(document.getElementById("root")!).render(
             element={<Legal policy={policy} />}
           />
         ))}
+        <Route path="/takeaway" element={<Receipt />} />
         <Route path="/demo" element={<PublicMenu example />} />
         <Route path="/preview/:restaurantId" element={<PublicMenu preview />} />
         <Route path="/r/:restaurantId" element={<PublicMenu />} />
@@ -70,6 +72,6 @@ createRoot(document.getElementById("root")!).render(
         />
       </Routes>
     </Suspense>
-    <Analytics />
+    {location.pathname !== "/takeaway" && <Analytics />}
   </BrowserRouter>,
 );

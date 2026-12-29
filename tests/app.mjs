@@ -801,6 +801,14 @@ test("migration, publication and tenant isolation", async () => {
   await db.exec(
     await readFile("supabase/migrations/019_subscription_changes.sql", "utf8"),
   );
+  await db.exec(await readFile("supabase/migrations/020_takeaway.sql", "utf8"));
+  const submitFood = async (expected, utr = "123456789012", proof = null) =>
+    (
+      await db.query(
+        "select submit_takeaway($1,$2,$3,'shop@bank','Asha','+919876543210',null,null,$4,$5,'image/png') as token",
+        [seller.id, JSON.stringify(cart), JSON.stringify(expected), utr, proof],
+      )
+    ).rows[0].token;
   const beforeOthers = await other();
   const baseline = await snapshot();
   await owner();
@@ -828,6 +836,33 @@ test("migration, publication and tenant isolation", async () => {
   await grant("digital");
   await owner();
   assert.deepEqual(await entitlements(), { menu: true, orders: false });
+  await assert.rejects(
+    db.query("update restaurants set takeaway_upi='shop@bank' where id=$1", [
+      seller.id,
+    ]),
+    /Plus access/,
+  );
+  await assert.rejects(directory(1), /Admin access/);
+  await db.exec("begin");
+  await send("UPGRADETEST1", "whatsapp", 1, 149);
+  assert.equal((await history()).history[0].status, "pending_verification");
+  assert.equal((await entitlements()).orders, false);
+  await admin();
+  assert.equal(
+    (
+      await db.query("select plan_directory_page($1,'All',1) as page", [
+        seller.id,
+      ])
+    ).rows[0].page.rows[0].id,
+    seller.id,
+  );
+  const upgrade = (await queue()).find((x) => x.reference === "UPGRADETEST1");
+  await review(upgrade.id);
+  assert.equal((await entitlements()).orders, true);
+  await db.exec("savepoint repeated");
+  await assert.rejects(review(upgrade.id));
+  await db.exec("rollback to repeated;rollback");
+  await owner();
   const starter = (await history()).access;
   assert.equal(starter.source, "admin_granted");
   assert.equal(starter.plan, "digital");
@@ -856,7 +891,85 @@ test("migration, publication and tenant isolation", async () => {
   assert.deepEqual(await entitlements(), { menu: true, orders: true });
   await db.exec("reset app.uid;set role anon");
   assert.equal((await quote("delivery")).total, 150);
-  await owner();
+  {
+    await owner();
+    await db.exec("begin");
+    await db.query(
+      "update restaurants set takeaway_upi='shop@bank',currency_code='INR' where id=$1",
+      [seller.id],
+    );
+    await db.exec("reset app.uid;set role anon");
+    const expected = await quote();
+    const denied = async (fn, re) => {
+      await db.exec("savepoint check_failed");
+      await assert.rejects(fn(), re);
+      await db.exec("rollback to check_failed");
+    };
+    await denied(() => submitFood({ ...expected, total: 1 }), /price changed/);
+    await denied(() => submitFood(expected, "not-valid"), /12-digit/);
+    await denied(() => submitFood(expected, "123456789012", "YQ=="), /PNG/);
+    const ticket = await submitFood(expected, "123456789012", "iVBORw0KGgo=");
+    await denied(() => submitFood(expected), /already submitted/);
+    const receipt = async () =>
+      (await db.query("select takeaway_receipt($1) as o", [ticket])).rows[0].o;
+    assert.equal((await receipt()).status, "pending_verification");
+    assert.equal((await receipt()).number, null);
+    assert(!("utr" in (await receipt())));
+    const queue = async () =>
+      (await db.query("select pending_takeaways($1) as o", [seller.id])).rows;
+    await denied(queue, /permission denied/);
+    await denied(
+      () => db.query("select * from menuzest_private.takeaways"),
+      /permission denied/,
+    );
+    await owner();
+    const pendingOrder = (await queue())[0].o;
+    assert(!("ticket" in pendingOrder));
+    const review = async () =>
+      (
+        await db.query("select review_takeaway($1,true,null) as n", [
+          pendingOrder.id,
+        ])
+      ).rows[0].n;
+    const proof = async () =>
+      (await db.query("select takeaway_proof($1) as p", [pendingOrder.id]))
+        .rows[0].p;
+    assert.match(await proof(), /^data:image\/png/);
+    await login(seller.owner_id === a ? b : a);
+    assert.equal((await queue()).length, 0);
+    assert.equal(await proof(), null);
+    await denied(review, /unavailable/);
+    await owner();
+    const number = await review();
+    assert(number);
+    assert.equal((await receipt()).number, number);
+    assert.equal(await proof(), null);
+    await denied(review, /Already reviewed/);
+    const rejectedTicket = await submitFood(expected, "123456789013");
+    await db.query(
+      "select review_takeaway($1,false,'No matching bank credit')",
+      [(await queue())[0].o.id],
+    );
+    assert.equal(
+      (
+        await db.query("select takeaway_receipt($1)->>'status' as s", [
+          rejectedTicket,
+        ])
+      ).rows[0].s,
+      "rejected",
+    );
+    await admin();
+    await grant("digital");
+    await denied(() => submitFood(expected), /Takeaway unavailable/);
+    await grant(
+      "whatsapp",
+      false,
+      "now()-interval '2 days'",
+      "now()-interval '1 day'",
+    );
+    await denied(() => submitFood(expected), /Takeaway unavailable/);
+    await db.exec("rollback");
+  }
   const portions = [
     { id: "half", name: "Half plate", price: 180, available: true },
     { id: "full", name: "Full plate", price: 320, available: true },

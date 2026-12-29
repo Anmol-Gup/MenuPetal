@@ -79,13 +79,15 @@ In your hosted Supabase project, open Authentication → Emails → Templates. S
 
 Keep all `{{ .ConfirmationURL }}` placeholders intact. Preview both templates and test signup and password recovery with a test account. Check that the links open /dashboard and /reset respectively. The support address is embedded in each HTML file. These templates are managed separately from Vercel. In Supabase Auth SMTP settings, set the sender name to MenuPetal.
 
-## WhatsApp requests
+## Takeaway payments and WhatsApp enquiries
 
-Under Restaurant Profile → Ordering, leave Digital menu only selected for browsing, or select WhatsApp ordering and configure an international number and one or more of takeaway, delivery and custom requests. Takeaway uses the existing pickup setting. Delivery customers share contact and address details in WhatsApp. Custom requests can run alone without a cart. Save and publish using the existing QR code or menu link. Preview mode blocks sending.
+Apply migrations in sequence through 020 before enabling checkout. Configure the company HDFC UPI ID and payee in Plan administration. The QR is generated from the saved ID and amount. Verify bank credits before approving payments.
 
-The cart lives in memory. Supabase checks current prices, availability and fulfillment through `menu_quote` before opening WhatsApp. Customer contact details go into the WhatsApp link and may appear in browser history. No customer record is written to Supabase. Attach reference photos manually in WhatsApp. Customers can edit the message before sending, so sellers should verify the details and confirm the final price and timing in chat.
+Plus owners can turn on requests in Business Portfolio → Ordering. For takeaway, use INR and save a business UPI ID, including for previously enabled pickup menus. Each customer pays that business directly. Verify the 12-digit UPI reference and amount against your bank under WhatsApp Orders. Screenshots are optional and deleted on review. Customers should save the private receipt link and refresh it after verification. If a payment succeeds but submission fails, reconcile directly with the business before making another payment.
 
-Google reviews are optional under Restaurant Profile → Ordering, including in menu-only mode. Use a public Google review link such as https://g.page/r/PLACE_ID/review. Preview the destination before saving. Copy the thank-you message and send it manually after serving the customer. Disabling hides the template and retains the public link on the restaurant record. Remove the link and save to clear it.
+Delivery and custom enquiries open a prefilled WhatsApp message. Customers send it manually and attach any reference photo directly in chat. Customers provide delivery addresses there. MenuPetal stores takeaway orders in the private schema. It does not store delivery or custom enquiries.
+
+Google reviews are optional under Business Portfolio → Google Reviews, including in menu-only mode. Use a public Google review link such as https://g.page/r/PLACE_ID/review. Preview the destination before saving. Copy the thank-you message and send it manually after serving the customer. Disabling hides the template and retains the public link on the restaurant record. Remove the link and save to clear it.
 
 ## Manual activation
 

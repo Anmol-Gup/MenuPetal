@@ -53,7 +53,7 @@ export const policies = [
   {
     path: "/privacy",
     title: "Privacy Policy",
-    text: "We use account details to sign owners in and store restaurant information and images with Supabase. Published menus and contact details are public. Session data is stored in your browser. Opening WhatsApp passes your request and contact details to WhatsApp in the link. MenuPetal does not store customer orders or reference photos. We record your subscription amount, dates and transaction reference to verify access. Optional payment images are available to our administrators during review and removed after a decision. Contact us to request correction or deletion.",
+    text: "We use account details to sign owners in and store restaurant information and images with Supabase. Published menus and contact details are public. Session data is stored in your browser. Opening WhatsApp passes your request and contact details to WhatsApp in the link. We store takeaway contact details, order details and payment references for verification and receipts. The business can view optional screenshots until review. Anyone with your private receipt link can see the order summary. Custom reference photos stay on your device. We record your subscription amount, dates and transaction reference to verify access. Optional payment images are available to our administrators during review and removed after a decision. Contact us to request correction or deletion.",
   },
   {
     path: "/terms",

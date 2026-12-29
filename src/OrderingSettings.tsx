@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useEffect, useReducer } from "react";
+import { useState, useEffect, useReducer } from "react";
 import { Check, LockKeyhole } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { plans, rupees } from "./site";
@@ -12,7 +12,6 @@ import {
   type Access,
 } from "./billingUtils";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
-import { ReviewSettings, validReview } from "./ReviewSettings";
 import type { Restaurant } from "./data";
 
 export function orderingFields(
@@ -22,16 +21,23 @@ export function orderingFields(
 ) {
   const unlocked = canOrder(r?.access);
   const enabled = unlocked && f.get("ordering_enabled") === "whatsapp";
-  const google_review_url =
-    String(f.get("google_review_url") || "").trim() || null;
-  const google_review_enabled = f.has("google_review_enabled");
-  if (
-    google_review_url ? !validReview(google_review_url) : google_review_enabled
-  )
-    errors.google_review_url =
-      "Paste a secure Google Maps or Google review link.";
   const delivery = f.has("delivery_enabled"),
     pickup = f.has("pickup_enabled");
+  const upi = String(f.get("takeaway_upi") || "").trim();
+  if (
+    enabled &&
+    pickup &&
+    upi &&
+    !/^[a-z0-9][a-z0-9._-]{1,127}@[a-z0-9]{2,64}$/i.test(upi)
+  )
+    errors.takeaway_upi = "Enter a valid UPI ID.";
+  if (
+    enabled &&
+    pickup &&
+    !upi &&
+    (!r?.ordering_enabled || !r.pickup_enabled || r.takeaway_upi)
+  )
+    errors.takeaway_upi = "Enter your business UPI ID for takeaway.";
   const raw = String(f.get("order_whatsapp") || "").trim();
   const number = parsePhoneNumberFromString(raw, { extract: false });
   if (enabled && (!raw.startsWith("+") || !number?.isPossible() || number.ext))
@@ -49,9 +55,6 @@ export function orderingFields(
   const description =
     String(f.get("business_description") || "").trim() || null;
   return {
-    ...(google_review_url || r?.google_review_url
-      ? { google_review_url, google_review_enabled }
-      : {}),
     ...(description || r?.business_description
       ? { business_description: description }
       : {}),
@@ -61,6 +64,7 @@ export function orderingFields(
           order_whatsapp: number?.number,
           delivery_enabled: delivery,
           pickup_enabled: pickup,
+          ...(pickup && upi ? { takeaway_upi: upi } : {}),
           delivery_fee: delivery ? amount("delivery_fee") : 0,
           minimum_order: amount("minimum_order"),
           custom_orders: f.has("custom_orders"),
@@ -170,12 +174,12 @@ function LockedOrdering({ upgrade }: { upgrade: boolean }) {
         <h2>WhatsApp ordering is locked</h2>
       </div>
       <p>
-        Accept takeaway orders, delivery enquiries and custom requests directly
-        through WhatsApp.
+        Confirm prepaid takeaway orders and receive delivery and custom
+        enquiries on WhatsApp.
       </p>
       <ul className="profile-grid text-sm">
         {[
-          "Takeaway orders with cart summaries",
+          "Takeaway UPI payments and receipts",
           "Delivery enquiries",
           "Custom cake, catering and bulk orders",
           "Pre-filled WhatsApp order messages",
@@ -209,6 +213,7 @@ export function OrderingSettings({
   errors: Record<string, string>;
 }) {
   // Re-evaluate access when a term starts or expires while the form stays open.
+  const [pickup, selectPickup] = useState(r?.pickup_enabled ?? true);
   const [tick, refresh] = useReducer((n) => n + 1, 0);
   const access = r?.access;
   useEffect(() => {
@@ -245,8 +250,8 @@ export function OrderingSettings({
         <section className="card space-y-4">
           <h2>WhatsApp ordering</h2>
           <p className="text-sm">
-            Choose which requests to accept. Customers send the message and you
-            confirm each order in WhatsApp.
+            Verify takeaway payments in WhatsApp Orders. Delivery and custom
+            requests open in WhatsApp.
           </p>
           <fieldset className="profile-grid order-modes">
             <legend className="mb-2 font-semibold">
@@ -299,7 +304,8 @@ export function OrderingSettings({
                 <input
                   type="checkbox"
                   name="pickup_enabled"
-                  defaultChecked={r?.pickup_enabled ?? true}
+                  checked={pickup}
+                  onChange={(e) => selectPickup(e.target.checked)}
                 />{" "}
                 Takeaway
               </label>
@@ -313,6 +319,23 @@ export function OrderingSettings({
               </label>
             </div>
             {error("pickup_enabled")}
+            <div hidden={!pickup}>
+              <label>
+                Business UPI ID for takeaway
+                <input
+                  name="takeaway_upi"
+                  defaultValue={r?.takeaway_upi || ""}
+                  placeholder="business@bank"
+                  maxLength={193}
+                />
+              </label>
+              {error("takeaway_upi")}
+              <p className="text-sm">
+                Customers pay this public UPI ID in advance. Takeaway requires
+                INR and a saved UPI ID. Verify bank credits under WhatsApp
+                Orders.
+              </p>
+            </div>
             <div className="profile-grid">
               <label>
                 Estimated delivery charge
@@ -357,7 +380,6 @@ export function OrderingSettings({
           </div>
         </section>
       )}
-      <ReviewSettings r={r} error={errors.google_review_url} />
     </>
   );
 }

@@ -1,3 +1,5 @@
+import { Orders } from "./Takeaway";
+import { MessageCircle } from "lucide-react";
 import { isOrderable } from "./orders";
 import { plans } from "./site";
 import { useDashboardApp } from "./InstallApp";
@@ -52,6 +54,7 @@ const sections = [
   "My QR Code",
   "Settings",
   "Billing & Plan",
+  "WhatsApp Orders",
 ];
 const pages = [
   "",
@@ -61,6 +64,7 @@ const pages = [
   "qr",
   "settings",
   "billing",
+  "orders",
 ];
 // Sidebar order is independent of route IDs used by the overview shortcuts.
 const sidebarOrder = [
@@ -69,6 +73,7 @@ const sidebarOrder = [
   "categories",
   "menu",
   "qr",
+  "orders",
   "billing",
   "settings",
 ].map((page) => pages.indexOf(page));
@@ -80,6 +85,7 @@ const icons = [
   QrCode,
   Settings,
   CreditCard,
+  MessageCircle,
 ];
 export default function Dashboard() {
   const user = useUser();
@@ -151,13 +157,15 @@ function Workspace({ user }: { user: string }) {
   useEffect(() => {
     if (tab === 1)
       setProfileSection(
-        params.get("section") === "appearance"
-          ? "Menu appearance"
-          : params.get("section") === "contact"
-            ? "Contact"
-            : params.get("section") === "hours"
-              ? "Currency & hours"
-              : "Basic information",
+        params.get("section") === "ordering"
+          ? "Ordering"
+          : params.get("section") === "appearance"
+            ? "Menu appearance"
+            : params.get("section") === "contact"
+              ? "Contact"
+              : params.get("section") === "hours"
+                ? "Currency & hours"
+                : "Basic information",
       );
   }, [tab, params]);
   const value = params.get("filter");
@@ -297,7 +305,7 @@ function Workspace({ user }: { user: string }) {
   )
     return <Navigate replace to={admin ? "/dashboard/admin" : "/dashboard"} />;
   if (page === "admin" && admin) return <PlanAdmin />;
-  if (tab < 0 || (needsSetup && [2, 3, 4].includes(tab)))
+  if (tab < 0 || (needsSetup && [2, 3, 4, 7].includes(tab)))
     return <Navigate replace to="/dashboard" />;
   const dishes = tab === 2 && !!r;
   const navigation = (
@@ -322,7 +330,7 @@ function Workspace({ user }: { user: string }) {
         {sidebarOrder.map((i) => {
           const name = sections[i];
           const Icon = icons[i];
-          const locked = needsSetup && [2, 3, 4].includes(i);
+          const locked = needsSetup && [2, 3, 4, 7].includes(i);
           return (
             <Button
               aria-current={tab === i ? "page" : undefined}
@@ -517,6 +525,8 @@ function Workspace({ user }: { user: string }) {
               Set up Business Portfolio
             </Button>
           </section>
+        ) : tab === 7 ? (
+          <Orders key={r.id} r={r} />
         ) : tab === 4 ? (
           <QR
             key={rid}

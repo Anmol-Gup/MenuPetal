@@ -18,7 +18,7 @@ import {
   type Payee,
   type PaymentInfo,
 } from "./billingUtils";
-import { generate } from "./generate.js";
+import { paymentQr, paymentImage } from "./upi";
 
 export type Entry = PaymentInfo & {
   status: "pending_verification" | "verified" | "rejected";
@@ -139,15 +139,7 @@ function PaymentForm({
   const lock = useRef(false);
   useEffect(() => {
     let current = true;
-    const payload =
-      "upi://pay?pa=" +
-      encodeURIComponent(settings.upi) +
-      "&pn=" +
-      encodeURIComponent(settings.payee) +
-      "&am=" +
-      amount.toFixed(2) +
-      "&cu=INR";
-    generate(payload, 600)
+    paymentQr(settings.upi, settings.payee, amount)
       .then((url) => {
         if (current) setQr(url);
       })
@@ -166,23 +158,7 @@ function PaymentForm({
     wait(true);
     fail("");
     try {
-      const file = f.get("proof");
-      let image_data = null,
-        image_type = null;
-      if (file instanceof File && file.size) {
-        if (
-          file.size > 1048576 ||
-          !["image/jpeg", "image/png"].includes(file.type)
-        )
-          throw Error("Choose a JPEG or PNG up to 1 MB.");
-        image_type = file.type;
-        image_data = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(",")[1]);
-          reader.onerror = () => reject(Error("Could not read the file."));
-          reader.readAsDataURL(file);
-        });
-      }
+      const { image_type, image_data } = await paymentImage(f.get("proof"));
       const { error } = await db!.rpc("submit_payment", {
         rid,
         tier: plan.id,
@@ -399,7 +375,9 @@ export default function Billing({
       : scheduled(access)
         ? "Scheduled"
         : !active(access)
-          ? "Expired"
+          ? access.cancel_at_end
+            ? "Cancelled"
+            : "Expired"
           : access.cancel_at_end
             ? "Ending at expiry"
             : days !== null && days <= 7
@@ -577,9 +555,7 @@ export default function Billing({
                   : accessName(access)}
             </h2>
           </div>
-          <Badge
-            text={currentId === "free" && current ? "Free draft" : state}
-          />
+          <Badge text={pending && !active(access) ? "Pending" : state} />
         </div>
         {access && (
           <p className="text-sm">
@@ -601,7 +577,7 @@ export default function Billing({
           </p>
         )}
         {changeError && <p role="alert">{changeError}</p>}
-        {access && currentId !== "free" && access.plan !== "legacy" && (
+        {access && access.plan !== "legacy" && (
           <dl className="grid gap-4 sm:grid-cols-3">
             <div>
               <dt>Price & period</dt>

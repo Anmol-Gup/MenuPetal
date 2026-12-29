@@ -190,10 +190,9 @@ export function orderText(
     "",
     {
       custom: "Can you make this? How much would it cost?",
-      pickup:
-        "Please confirm availability and send payment instructions before preparation.",
+      pickup: "I’ll pay by UPI and submit the reference for verification.",
       delivery:
-        "I’ll share my address and phone here. Please confirm availability, delivery charges and payment.",
+        "I’ll share my address here. Please confirm availability, delivery charges and payment.",
     }[method],
   );
   return message.join("\n");

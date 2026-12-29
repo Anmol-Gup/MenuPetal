@@ -20,9 +20,9 @@ export const plans = [
     ordering: true,
     features: [
       "Everything in Starter",
-      "Pre-filled WhatsApp order messages",
+      "Pre-filled WhatsApp messages for delivery",
       "Cart with quantities and estimated totals",
-      "Takeaway and delivery via WhatsApp",
+      "Takeaway UPI verification and receipts",
       "Custom enquiries for cakes, catering and more",
     ],
   },

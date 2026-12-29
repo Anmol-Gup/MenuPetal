@@ -42,6 +42,7 @@ export type Restaurant = {
   access?: import("./Plans").Access;
   business_description?: string;
   ordering_enabled?: boolean;
+  takeaway_upi?: string | null;
   order_whatsapp?: string | null;
   delivery_enabled?: boolean;
   google_review_enabled?: boolean;

@@ -70,9 +70,9 @@ const features = [
 
 const examples = {
   pickup:
-    "Collect a name and phone number. Confirm availability and send payment instructions before you start preparing the order.",
+    "Customers pay your UPI ID and submit a reference. Verify the bank credit to confirm the order and issue a receipt.",
   delivery:
-    "Set a minimum order and an estimated delivery charge. Customers share their address and phone in WhatsApp, where you agree on the final cost and timing.",
+    "Set a minimum order and an estimated delivery charge. Customers share their address in WhatsApp, where you agree on the final cost and timing.",
   custom:
     "Collect the occasion, size, date and special requests. Customers can attach a reference photo in WhatsApp. You decide the price.",
 };
@@ -118,7 +118,7 @@ function OrderingExample() {
         <div className="kicker">
           <MessageCircle aria-hidden /> Plus
         </div>
-        <h2 id="ordering-heading">See what arrives in your WhatsApp chat</h2>
+        <h2 id="ordering-heading">Takeaway payments and WhatsApp enquiries</h2>
         <p className="mt-4">
           Choose which requests to accept. Customers can review their cart,
           change quantities and send you a ready-made message, or ask for a
@@ -154,9 +154,9 @@ function OrderingExample() {
           </p>
         </div>
         <p className="mt-4 text-sm">
-          Customers review the pre-filled message and tap Send in WhatsApp. They
-          can also copy and paste it into the chat. You confirm each request and
-          handle payment directly.
+          {method === "pickup"
+            ? "Customers can share their order on WhatsApp. A receipt becomes available after you verify the credit."
+            : "Customers tap Send in WhatsApp or copy the message into chat. You handle payment directly."}
         </p>
       </div>
     </section>
@@ -351,12 +351,12 @@ function Pricing() {
                 "Open Billing & Plan in your dashboard and select Starter or Plus.",
               ],
               [
-                "Request payment details",
-                "Message us on WhatsApp or email us for our UPI ID or payment QR code.",
+                "Check payment details",
+                "Check the amount, UPI ID and payee. Contact support if payment details are missing.",
               ],
               [
                 "Complete your payment",
-                "Pay with any UPI app, then send us your payment screenshot or transaction ID.",
+                "Pay by UPI and submit the transaction reference in Billing & Plan. A screenshot is optional.",
               ],
               [
                 "Get activated",
@@ -674,7 +674,7 @@ export default function Home() {
             "Can I update my menu without reprinting the QR code?":
               "Yes. You can edit dishes, change prices or mark items as sold out. Customers see changes when they refresh. Codes from My QR Code keep working even if you change your menu slug.",
             "How do customers pay for food?":
-              "You agree on payment with the customer in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
+              "For takeaway, customers pay your UPI ID directly. Verify the credit in WhatsApp Orders to issue a receipt. Agree on other payments in WhatsApp. MenuPetal does not collect food payments, arrange deliveries or charge a commission. Confirm the order yourself before preparing it.",
             "Can I accept custom requests without a shopping cart?":
               "Yes. On the WhatsApp plan, enable custom requests and leave takeaway and delivery off. Customers can ask about cakes, bulk orders or catering without seeing an automatic price.",
             "Can I change or cancel my plan?":

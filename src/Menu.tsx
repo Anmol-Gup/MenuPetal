@@ -389,7 +389,13 @@ export function MenuView({
   const dishes = useMemo(() => visibleDishes(m), [m]);
   const [cart, setCart] = useState<Cart>({});
   const [dialog, open] = useState<"cart" | "custom" | null>(null);
-  const hasCart = !!(r.pickup_enabled || r.delivery_enabled);
+  const pickup = !!(
+    r.pickup_enabled &&
+    r.takeaway_upi &&
+    r.currency_code === "INR"
+  );
+  const [preferDelivery, setDelivery] = useState(false);
+  const hasCart = pickup || !!r.delivery_enabled;
   const ordering = !!(
     r.ordering_enabled &&
     r.order_whatsapp &&
@@ -485,9 +491,28 @@ export function MenuView({
       </header>
       {ordering && (
         <div className="text-center mt-4 space-y-2">
+          {pickup && r.delivery_enabled && (
+            <div
+              role="group"
+              aria-label="Order type"
+              className="flex gap-2 justify-center"
+            >
+              {["Takeaway", "Delivery"].map((label, i) => (
+                <Button
+                  key={label}
+                  type="button"
+                  variant={preferDelivery === !!i ? "default" : "outline"}
+                  aria-pressed={preferDelivery === !!i}
+                  onClick={() => setDelivery(!!i)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
           <p className="text-sm">
             {[
-              r.pickup_enabled && "Takeaway",
+              pickup && !r.delivery_enabled && "Takeaway",
               r.delivery_enabled &&
                 "Delivery estimate " + price.format(r.delivery_fee || 0),
               hasCart &&
@@ -737,9 +762,11 @@ export function MenuView({
       {ordering && dialog && (
         <Suspense fallback={<span role="status">Loading request…</span>}>
           <OrderDialog
-            r={r}
+            key={String(pickup) + String(r.delivery_enabled) + r.takeaway_upi}
+            r={{ ...r, pickup_enabled: pickup }}
             dishes={dishes}
             cart={cart}
+            preferDelivery={preferDelivery}
             custom={dialog === "custom"}
             change={change}
             close={() => open(null)}

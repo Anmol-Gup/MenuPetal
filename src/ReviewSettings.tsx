@@ -11,6 +11,24 @@ export function validReview(url: string) {
   );
 }
 
+export function reviewFields(
+  f: FormData,
+  errors: Record<string, string>,
+  r?: Restaurant,
+) {
+  const google_review_url =
+    String(f.get("google_review_url") || "").trim() || null;
+  const google_review_enabled = f.has("google_review_enabled");
+  if (
+    google_review_url ? !validReview(google_review_url) : google_review_enabled
+  )
+    errors.google_review_url =
+      "Paste a secure Google Maps or Google review link.";
+  return google_review_url || r?.google_review_url
+    ? { google_review_url, google_review_enabled }
+    : {};
+}
+
 export function ReviewSettings({
   r,
   error,

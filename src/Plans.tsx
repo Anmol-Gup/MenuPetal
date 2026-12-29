@@ -209,6 +209,7 @@ export function PlanPanel({
 }
 
 type Row = Access & {
+  account_id?: string;
   status?: string;
   id: string;
   business: string;
@@ -389,6 +390,7 @@ export function PlanAdmin() {
             "Scheduled",
             "Due soon",
             "Expired",
+            "Cancelled",
             "Suspended",
           ].map((key) => (
             <option key={key} value={key}>
@@ -469,7 +471,10 @@ export function PlanAdmin() {
                   : null;
                 const action = row.plan ? "Manage" : "Activate";
                 return (
-                  <tr key={row.id} className="border-t hover:bg-orange-50/40">
+                  <tr
+                    key={row.id || row.account_id}
+                    className="border-t hover:bg-orange-50/40"
+                  >
                     <th scope="row" className="p-3 sm:px-5 font-normal">
                       <strong className="block">{row.business}</strong>
                       <span className="block text-stone-600">{row.email}</span>
@@ -492,20 +497,24 @@ export function PlanAdmin() {
                     </td>
                     <td className="hidden md:table-cell p-3">{badge}</td>
                     <td className="p-3 sm:px-5 text-right">
-                      <Button
-                        className="w-full min-h-11 justify-center whitespace-nowrap max-sm:px-2"
-                        aria-label={action + " plan for " + row.business}
-                        onClick={() => {
-                          fail("");
-                          say("");
-                          pick(row);
-                        }}
-                      >
-                        <span>
-                          {action}
-                          <span className="hidden sm:inline"> plan</span>
-                        </span>
-                      </Button>
+                      {row.id ? (
+                        <Button
+                          className="w-full min-h-11 justify-center whitespace-nowrap max-sm:px-2"
+                          aria-label={action + " plan for " + row.business}
+                          onClick={() => {
+                            fail("");
+                            say("");
+                            pick(row);
+                          }}
+                        >
+                          <span>
+                            {action}
+                            <span className="hidden sm:inline"> plan</span>
+                          </span>
+                        </Button>
+                      ) : (
+                        <span className="text-sm">Awaiting setup</span>
+                      )}
                     </td>
                   </tr>
                 );

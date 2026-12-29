@@ -1,3 +1,4 @@
+import { ReviewSettings, reviewFields } from "./ReviewSettings";
 import { canOrder } from "./billingUtils";
 import { OrderingSettings, orderingFields } from "./OrderingSettings";
 import { AppearancePanel, type Design } from "./AppearancePanel";
@@ -190,18 +191,20 @@ export default function Profile({
     if (r)
       selectPanel(
         [
+          "takeaway_upi",
           "order_whatsapp",
-          "google_review_url",
           "pickup_enabled",
           "delivery_fee",
           "minimum_order",
         ].includes(key)
           ? "Ordering"
-          : ["slug", "name"].includes(key)
-            ? "Basic information"
-            : key === "phone" || key === "email" || key.endsWith("_url")
-              ? "Contact"
-              : "Currency & hours",
+          : key === "google_review_url"
+            ? "Google Reviews"
+            : ["slug", "name"].includes(key)
+              ? "Basic information"
+              : key === "phone" || key === "email" || key.endsWith("_url")
+                ? "Contact"
+                : "Currency & hours",
       );
     requestAnimationFrame(() =>
       form.current?.querySelector<HTMLElement>('[name="' + key + '"]')?.focus(),
@@ -268,7 +271,10 @@ export default function Profile({
         if (!start || !end || start === end)
           next[day] = "Choose different opening and closing times.";
       }
-    const business = orderingFields(f, next, r);
+    const business = {
+      ...reviewFields(f, next, r),
+      ...orderingFields(f, next, r),
+    };
     if (Object.keys(next).length) {
       showErrors(next);
       return;
@@ -380,6 +386,7 @@ export default function Profile({
       const field = (key: string) => String(f.get(key) || "").trim();
       setSnapshot({
         ...r,
+        ...reviewFields(f, {}, r),
         ...orderingFields(f, {}, r),
         ordering_enabled: ordering && canOrder(r.access),
         business_description: field("business_description"),
@@ -513,6 +520,7 @@ export default function Profile({
               "Contact",
               "Currency & hours",
               "Ordering",
+              "Google Reviews",
             ].map((name) => (
               <button
                 type="button"
@@ -882,6 +890,9 @@ export default function Profile({
                 errors={errors}
               />
             </section>
+            <div hidden={panel !== "Google Reviews"}>
+              <ReviewSettings r={r} error={errors.google_review_url} />
+            </div>
             {appearanceOpen && snapshot ? (
               <AppearancePanel
                 restaurant={snapshot}
