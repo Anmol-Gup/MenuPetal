@@ -1177,6 +1177,37 @@ test("migration, publication and tenant isolation", async () => {
   );
   await db.exec("reset role; reset app.uid");
   assert.deepEqual(await snapshot(), baseline);
+  await db.exec(
+    await readFile("supabase/migrations/021_contact_billing.sql", "utf8"),
+  );
+  await owner();
+  const contactBilling = await history();
+  assert(!("settings" in contactBilling));
+  assert(
+    contactBilling.history.some((payment) => payment.reference === "EARLY003"),
+  );
+  await assert.rejects(send("PORTAL001"), /permission denied/);
+  await assert.rejects(
+    manage("activate", "digital", "PORTAL002"),
+    /Admin access/,
+  );
+  await admin();
+  await assert.rejects(history(), /owner required/);
+  await assert.rejects(grant("digital"), /Starter term is scheduled/);
+  // Advance the fixture to the start of its prepaid Starter term.
+  await db.exec(
+    `reset role;reset app.uid; update menuzest_private.access set starts_at=now()-interval '1 second' where restaurant_id='${seller.id}'`,
+  );
+  await admin();
+  await grant("digital");
+  await manage("activate", "whatsapp", "CHATPAY01");
+  await owner();
+  assert.equal((await history()).access.plan, "whatsapp");
+  assert(
+    (await history()).history.some(
+      (payment) => payment.reference === "CHATPAY01",
+    ),
+  );
   await db.close();
 });
 

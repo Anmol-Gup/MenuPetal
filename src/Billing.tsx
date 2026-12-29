@@ -1,11 +1,11 @@
 import { useUser } from "./Auth";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Check, Copy, RefreshCw, Mail, MessageCircle } from "lucide-react";
+import { Check, RefreshCw, Mail, MessageCircle } from "lucide-react";
 import { Button, Busy } from "./shared";
 import { db, message, type Restaurant } from "./data";
 import { active, type Access } from "./Plans";
-import { contact, freePlan, plans, rupees, instagram } from "./site";
+import { contact, freePlan, plans, rupees } from "./site";
 import {
   dateLabel,
   billingDrafts,
@@ -17,10 +17,8 @@ import {
   starterActive,
   scheduled,
   canOrder,
-  type Payee,
   type PaymentInfo,
 } from "./billingUtils";
-import { paymentQr, paymentImage } from "./upi";
 
 export type Entry = PaymentInfo & {
   status: "pending_verification" | "verified" | "rejected";
@@ -29,7 +27,7 @@ export type Entry = PaymentInfo & {
 };
 type Details = {
   grants?: { at: string; action: string; access: Access }[];
-  settings: Payee | null;
+
   access: Access | null;
   history: Entry[];
 };
@@ -60,7 +58,7 @@ export function History({ entries }: { entries: Entry[] }) {
     <section className="card min-w-0 space-y-3">
       <h2>Payment history</h2>
       {!entries.length ? (
-        <p>No payments yet. Submitted payments will appear here.</p>
+        <p>Payments appear here after our team verifies them.</p>
       ) : (
         <>
           <p className="text-sm">
@@ -121,141 +119,6 @@ export function History({ entries }: { entries: Entry[] }) {
   );
 }
 
-function PaymentForm({
-  amount,
-  rid,
-  settings,
-  plan,
-  done,
-}: {
-  rid: string;
-  settings: Payee;
-  plan: (typeof plans)[number];
-  amount: number;
-  done: () => void;
-}) {
-  const [qr, setQr] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false),
-    [copy, say] = useState("");
-  const lock = useRef(false);
-  useEffect(() => {
-    let current = true;
-    paymentQr(settings.upi, settings.payee, amount)
-      .then((url) => {
-        if (current) setQr(url);
-      })
-      .catch(() => {
-        if (current) setQr("failed");
-      });
-    return () => {
-      current = false;
-    };
-  }, [settings.upi, settings.payee, amount]);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (lock.current) return;
-    const f = new FormData(e.currentTarget);
-    lock.current = true;
-    wait(true);
-    fail("");
-    try {
-      const { image_type, image_data } = await paymentImage(f.get("proof"));
-      const { error } = await db!.rpc("submit_payment", {
-        rid,
-        tier: plan.id,
-        duration: 1,
-        quoted: amount,
-        utr: String(f.get("utr")).trim(),
-        vpa: settings.upi,
-        image_data,
-        image_type,
-      });
-      if (error) throw error;
-      done();
-    } catch (err) {
-      fail(message(err));
-    } finally {
-      lock.current = false;
-      wait(false);
-    }
-  }
-  return (
-    <form
-      onSubmit={submit}
-      className="grid lg:grid-cols-[14rem_minmax(0,1fr)] gap-5"
-    >
-      <div className="space-y-2">
-        {qr === "failed" ? (
-          <p>QR unavailable. Use the UPI ID instead.</p>
-        ) : qr ? (
-          <img
-            className="w-56 max-w-full mx-auto"
-            src={qr}
-            alt={"Scan to pay " + settings.payee + " " + rupees(amount)}
-          />
-        ) : (
-          <p>Preparing QR…</p>
-        )}
-        <p className="font-bold">{settings.payee}</p>
-        <strong className="block select-all break-all">{settings.upi}</strong>
-        <Button
-          variant="outline"
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(settings.upi);
-              say("UPI ID copied.");
-            } catch {
-              say("Select the UPI ID above to copy it.");
-            }
-          }}
-        >
-          <Copy size={16} />
-          Copy UPI ID
-        </Button>
-        <p role="status" className="text-sm">
-          {copy}
-        </p>
-      </div>
-      <fieldset disabled={busy} className="space-y-4 min-w-0">
-        <p>
-          Scan the HDFC UPI QR or pay using the UPI ID. Check the payee and
-          amount in your banking app before paying.
-        </p>
-        <label className="block">
-          UPI transaction reference (UTR) *
-          <input
-            required
-            name="utr"
-            pattern="[A-Za-z0-9\-]{6,64}"
-            maxLength={64}
-            minLength={6}
-            autoComplete="off"
-            placeholder="Reference from your payment receipt"
-          />
-        </label>
-        <label className="block">
-          Payment proof (optional)
-          <input name="proof" type="file" accept="image/jpeg,image/png" />
-        </label>
-        <p className="text-sm">
-          JPEG or PNG up to 1 MB. Hide unrelated details. We delete the image
-          after review.
-        </p>
-        <p className="text-sm">
-          We check the credit in our bank before activating your plan. A
-          screenshot or reference alone cannot confirm payment.
-        </p>
-        {error && <p role="alert">{error}</p>}
-        <Button disabled={busy}>
-          {busy ? "Submitting…" : "Submit payment details"}
-        </Button>
-      </fieldset>
-    </form>
-  );
-}
-
 export default function Billing({
   r,
   sync,
@@ -299,7 +162,6 @@ export default function Billing({
     plans.find((p) => p.id === params.get("upgrade"))?.id ?? "",
   );
 
-  const [success, say] = useState("");
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const pay = useRef<HTMLElement>(null);
@@ -319,8 +181,7 @@ export default function Billing({
           data.history.some(
             (e: Entry) => e.status === "pending_verification",
           ) ||
-          data.history[0]?.status === "rejected" ||
-          success
+          data.history[0]?.status === "rejected"
         )
           requestAnimationFrame(() =>
             document.getElementById("payment-update")?.focus(),
@@ -365,7 +226,7 @@ export default function Billing({
       </section>
     );
   if (!data) return <Busy />;
-  const { access, history, settings } = data;
+  const { access, history } = data;
   const current = plans.find((p) => p.id === access?.plan);
   const pending = history.find((e) => e.status === "pending_verification");
   const days = access?.expires
@@ -407,13 +268,13 @@ export default function Billing({
     !pending && !access?.suspended && !access?.starter_end && !changing;
   function choose(id: string) {
     pick(id);
-    say("");
+
     requestAnimationFrame(() => {
       pay.current?.focus();
       pay.current?.scrollIntoView({ block: "start" });
     });
   }
-  const askingForUpi = !!chosen && canPay && !settings;
+  const askingForUpi = !!chosen && canPay;
   const { whatsapp, subject, body } = billingDrafts(
     r.name,
     email,
@@ -427,11 +288,12 @@ export default function Billing({
     <div className="space-y-3">
       {askingForUpi ? (
         <>
-          <h3>Request your payment details</h3>
+          <h3>Contact MenuPetal</h3>
           <p>
-            Message MenuPetal on WhatsApp or email us for the UPI ID or QR code.
-            After paying, reply in the same conversation with your transaction
-            reference (UTR). We’ll verify the payment and activate your plan.
+            Send us the prefilled message on WhatsApp or email. We’ll reply with
+            our UPI ID or QR code. After paying, send the UTR or screenshot in
+            the same conversation. We’ll verify the bank credit and{" "}
+            {terms?.renewal ? "renew" : "activate"} your plan.
           </p>
         </>
       ) : (
@@ -452,7 +314,7 @@ export default function Billing({
               >
                 <MessageCircle size={18} className="shrink-0" aria-hidden />
                 {askingForUpi
-                  ? "Get UPI details on WhatsApp"
+                  ? "Contact on WhatsApp"
                   : "WhatsApp billing support"}
               </a>
             </Button>
@@ -475,7 +337,7 @@ export default function Billing({
                 }
               >
                 <Mail size={18} aria-hidden />
-                Email billing support
+                {askingForUpi ? "Contact by email" : "Email billing support"}
               </a>
             </Button>
             <p className="text-center text-sm [overflow-wrap:anywhere]">
@@ -483,12 +345,7 @@ export default function Billing({
             </p>
           </div>
         )}
-        {instagram && (
-          <Button asChild variant="outline" className="self-start">
-            <a href={instagram}>Instagram</a>
-          </Button>
-        )}
-        {!phone && !contact.email && !instagram && (
+        {!phone && !contact.email && (
           <Link to="/#contact" className="underline">
             Visit MenuPetal contact page
           </Link>
@@ -503,7 +360,6 @@ export default function Billing({
         <Button
           variant="outline"
           onClick={() => {
-            say("");
             refresh();
           }}
         >
@@ -519,9 +375,9 @@ export default function Billing({
           role="status"
         >
           <strong>Pending verification</strong> · {planName(pending.plan)} ·{" "}
-          {rupees(pending.amount)} · {pending.reference}. {success} Our team
-          will verify your payment manually. Your access stays unchanged until
-          approval. Please don’t pay again.
+          {rupees(pending.amount)} · {pending.reference}. Our team will verify
+          your payment manually. Your access stays unchanged until approval.
+          Please don’t pay again.
         </p>
       ) : history[0]?.status === "rejected" ? (
         <p
@@ -663,38 +519,25 @@ export default function Billing({
       {chosen && terms && canPay && (
         <section ref={pay} tabIndex={-1} className="card space-y-4 scroll-mt-4">
           <div className="flex gap-3 items-center justify-between flex-wrap">
-            <h2>Manual UPI payment</h2>
+            <h2>{terms.renewal ? "Renew your plan" : "Activate your plan"}</h2>
           </div>
           <div className="notice space-y-1">
             {terms.credit > 0 && (
               <p>
                 Plus {rupees(chosen.month)} − unused Starter credit{" "}
-                {rupees(terms.credit)}. Calculated by calendar day (IST). Submit
-                your payment reference today to keep this amount.
+                {rupees(terms.credit)}. Credit changes daily (IST). Confirm the
+                amount with our team before paying.
               </p>
             )}
             <strong className="block">
-              {chosen.name} · Monthly · Pay {rupees(terms.amount)}
+              {chosen.name} · Monthly · {rupees(terms.amount)}
             </strong>
           </div>
           <p>{terms.description}</p>
           {chosen.ordering && !!access?.prepaid_seconds && (
             <p>Prepaid Starter time resumes after your Plus month.</p>
           )}
-          {askingForUpi && support}
-          {settings && (
-            <PaymentForm
-              key={chosen.id}
-              rid={r.id}
-              settings={settings}
-              plan={chosen}
-              amount={terms.amount}
-              done={() => {
-                say("Payment details submitted.");
-                refresh();
-              }}
-            />
-          )}
+          {support}
         </section>
       )}
       {!askingForUpi && <section className="card">{support}</section>}

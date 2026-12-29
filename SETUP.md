@@ -81,7 +81,7 @@ Keep all `{{ .ConfirmationURL }}` placeholders intact. Preview both templates an
 
 ## Takeaway payments and WhatsApp enquiries
 
-Apply migrations in sequence through 020 before enabling checkout. Configure the company HDFC UPI ID and payee in Plan administration. The QR is generated from the saved ID and amount. Verify bank credits before approving payments.
+Apply migrations in sequence through 020 before enabling checkout. The takeaway QR uses the restaurant’s UPI ID. Verify bank credits before approving payments.
 
 Plus owners can turn on requests in Business Portfolio → Ordering. For takeaway, use INR and save a business UPI ID, including for previously enabled pickup menus. Each customer pays that business directly. Verify the 12-digit UPI reference and amount against your bank under WhatsApp Orders. Screenshots are optional and deleted on review. Customers should save the private receipt link and refresh it after verification. If a payment succeeds but submission fails, reconcile directly with the business before making another payment.
 
@@ -127,10 +127,10 @@ Apply [014_plan_directory_page.sql](supabase/migrations/014_plan_directory_page.
 
 ## Billing & Plan
 
-1. Apply [015_billing.sql](supabase/migrations/015_billing.sql) once after migrations 012–014. Deploy the updated dashboard. No gateway, new environment variables, bucket or Edge Function is required.
-2. In `/dashboard/admin` open **HDFC UPI settings**. Confirm the company’s registered payee name and UPI ID against bank records before saving. Never enter a PIN, OTP or bank password. The owner page generates amount-specific QR codes locally. Verify the payee and amount in a UPI app before sharing.
-3. In `/dashboard/billing` select a monthly plan. Confirm the beneficiary and amount before paying. Submit the UTR and optionally a JPEG or PNG up to 1 MiB. Pending payments do not grant access. A private RLS-protected request stores the proof until review, when it is removed. Admins can view proof through a restricted function.
-4. In **Pending payments**, match the business, actual bank credit, amount, recipient and UTR. Verify only after matching the credit. Reject unmatched requests with an explanation. The owner sees rejection details on Overview after reload and in Billing & Plan. Refresh Billing & Plan to see updated status. Payments have no generated invoice or receipt.
+1. Apply migrations in sequence through [021_contact_billing.sql](supabase/migrations/021_contact_billing.sql). This stops new owner payment submissions and removes company payment details from owner responses. Existing requests and payment history are retained.
+2. Owners choose a monthly plan in **Billing & Plan**, then send the prepared WhatsApp message or email. This opens a draft. Nothing is sent automatically.
+3. Confirm the amount and share the company UPI ID or QR code directly. Ask the owner to reply with the transaction reference or screenshot in the same conversation.
+4. Match the bank credit, amount and reference. In **Plan administration**, choose the business, then **Activate plan** or **Manage plan** and record the verified UPI payment. For older pending requests use **Pending payments** instead. Owners can refresh Billing & Plan to see the change.
 5. Future price changes must update the shared plan catalogue and the database price function together. The integration test checks both monthly prices and rejects annual terms. Use the read-only checks in `supabase/check-plans.sql` after setup.
 
 ## Admin grants and testing
@@ -156,6 +156,6 @@ Apply [018_plus_only_ordering.sql](supabase/migrations/018_plus_only_ordering.sq
 
 Apply [019_subscription_changes.sql](supabase/migrations/019_subscription_changes.sql) after 018, then deploy the matching frontend. Review any older pending payments at their submitted amounts.
 
-- Starter upgrades use verified payment records and unused calendar days in India. Submit the UTR on the quote date. The amount is locked when submitted. For manual entries without a submitted reference, confirm the current amount in the admin screen before collecting payment.
+- Starter upgrades use verified payment records and unused calendar days in India. Confirm the current amount in the admin screen before collecting payment.
 - A verified Plus-to-Starter change starts at Plus expiry or verification, whichever is later. Until the scheduled change takes effect, further payments are blocked. Prepaid Starter periods beyond the current period resume after a Plus upgrade.
 - Cancellation stops upcoming renewal reminders. The paid term and published menu stay active until expiry. Owners can undo cancellation or renew manually. No automatic charges or refunds are issued.

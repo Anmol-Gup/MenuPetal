@@ -322,9 +322,8 @@ export function AdminBilling({
             </summary>
             <form onSubmit={save} className="mt-3 space-y-3">
               <p>
-                Enter the company’s verified HDFC payment details. Every
-                business will see this payee and a QR generated for the selected
-                amount.
+                These details are for administrators only. Share the verified
+                UPI ID or QR code with the owner on WhatsApp or by email.
               </p>
               <div className="grid sm:grid-cols-2 gap-3">
                 <label>

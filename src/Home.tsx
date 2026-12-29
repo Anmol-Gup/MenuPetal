@@ -380,12 +380,12 @@ function Pricing() {
                 "Open Billing & Plan in your dashboard and select Starter or Plus.",
               ],
               [
-                "Check payment details",
-                "Check the amount, UPI ID and payee. Contact support if payment details are missing.",
+                "Contact MenuPetal",
+                "Message us on WhatsApp or email to get our UPI ID or QR code.",
               ],
               [
                 "Complete your payment",
-                "Pay by UPI and submit the transaction reference in Billing & Plan. A screenshot is optional.",
+                "Pay by UPI and reply with your transaction reference or screenshot in the same conversation.",
               ],
               [
                 "Get activated",
@@ -685,7 +685,7 @@ export default function Home() {
               ],
               [
                 "Activate a plan",
-                "Pay by UPI in Billing & Plan and submit your reference for manual verification.",
+                "Choose a plan in Billing & Plan. Contact us on WhatsApp or by email for payment and activation.",
               ],
               [
                 "Publish and share",
@@ -725,7 +725,7 @@ export default function Home() {
             "Can I change or cancel my plan?":
               "Upgrade to Plus and get credit for unused days on your paid Starter plan. If you switch to Starter, Plus stays active until expiry. Cancel at expiry in Billing & Plan to keep access through your paid term. Your menu stays saved as a free draft.",
             "How do subscriptions and renewals work?":
-              "Plans renew monthly by manual payment. Open Billing & Plan for UPI details. We verify each payment manually. If your plan expires, the public menu goes offline, but you can still edit it. Renew to restore access with the same QR code.",
+              "Plans renew monthly by manual payment. Choose Renew in Billing & Plan and message us on WhatsApp or by email for UPI details. We verify each payment manually. If your plan expires, the public menu goes offline, but you can still edit it. Renew to restore access with the same QR code.",
           }).map(([q, a], index) => (
             <details key={q} className="group">
               <summary className="flex items-center justify-between gap-4 py-5 hover:text-orange-800 focus-visible:outline-orange-700">

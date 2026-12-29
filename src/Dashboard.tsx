@@ -431,8 +431,8 @@ function Workspace({ user }: { user: string }) {
         )}
         {tab === 1 && !r && requested && (
           <p className="notice">
-            You chose {requested.name}. Save your Business Portfolio to review
-            payment details. Your plan stays Free until payment is verified.
+            You chose {requested.name}. Save your Business Portfolio to contact
+            us about activation. Your plan stays Free until payment is verified.
           </p>
         )}
         {tab === 6 ? (

@@ -16,7 +16,7 @@ import { Link } from "react-router-dom";
 import { Button } from "./shared";
 import { db, type Restaurant } from "./data";
 import { Dialog } from "./Dialog";
-import { plans, rupees, contact, instagram } from "./site";
+import { plans, rupees, contact } from "./site";
 
 export { active, type Access } from "./billingUtils";
 export const planLabel = (a?: Access) =>
@@ -142,8 +142,9 @@ export function PlanPanel({
                   : "Includes the QR menu, takeaway, delivery and custom enquiries."}
               </p>
               <p>
-                {choice.description} To pay by UPI and submit your reference,
-                use Billing &amp; Plan.
+                {choice.description} Request our UPI ID or QR code below. After
+                paying, reply with the UTR or screenshot in the same
+                conversation.
               </p>
             </>
           )}
@@ -172,13 +173,6 @@ export function PlanPanel({
                   }
                 >
                   Email
-                </a>
-              </Button>
-            )}
-            {instagram && (
-              <Button asChild variant="outline">
-                <a href={instagram} target="_blank" rel="noopener noreferrer">
-                  Instagram
                 </a>
               </Button>
             )}
