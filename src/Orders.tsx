@@ -9,6 +9,7 @@ import { Button } from "./shared";
 
 const stages = ["pending", "confirmed", "completed", "rejected"] as const;
 type Stage = (typeof stages)[number];
+const perPage = 10;
 type Row = {
   id: string;
   ticket: string;
@@ -72,7 +73,7 @@ function OrderRow({
   row: Row;
   fresh: boolean;
   seen: () => void;
-  done: () => void;
+  done: (confirmed?: string) => void;
 }) {
   const [proof, setProof] = useState(""),
     [open, expand] = useState(false),
@@ -80,13 +81,16 @@ function OrderRow({
     [error, fail] = useState(""),
     [copied, copy] = useState(false),
     [utrCopied, copyUtr] = useState(false);
-  async function run(call: () => PromiseLike<{ error: unknown }>) {
+  async function run(
+    call: () => PromiseLike<{ error: unknown }>,
+    confirmed?: string,
+  ) {
     wait(true);
     fail("");
     try {
       const { error } = await call();
       if (error) throw error;
-      done();
+      done(confirmed);
     } catch (err) {
       fail(message(err));
     } finally {
@@ -116,12 +120,14 @@ function OrderRow({
       )
     )
       return;
-    void run(() =>
-      db!.rpc("review_takeaway", {
-        request_id: row.id,
-        approved,
-        rejection: reason,
-      }),
+    void run(
+      () =>
+        db!.rpc("review_takeaway", {
+          request_id: row.id,
+          approved,
+          rejection: reason,
+        }),
+      approved ? row.id : undefined,
     );
   }
   const advance = (step: "ready" | "collected") =>
@@ -146,11 +152,30 @@ function OrderRow({
       }
       onClick={fresh ? seen : undefined}
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <strong className="text-lg w-24 tabular-nums">
-          {rupees(row.quote.total)}
-        </strong>
-        {row.number && <strong className="w-20">{row.number}</strong>}
+      <div className="grid gap-x-4 gap-y-2 xl:grid-cols-[8.5rem_12.5rem_minmax(0,1fr)_auto] xl:items-start">
+        <div className="space-y-1">
+          <strong className="block text-lg tabular-nums">
+            {rupees(row.quote.total)}
+          </strong>
+          <span className="inline-block rounded-full bg-orange-100 text-orange-900 px-2 text-xs font-semibold">
+            {row.stage === "pending"
+              ? "Payment pending"
+              : row.stage === "rejected"
+                ? "Rejected"
+                : row.stage === "completed"
+                  ? "Collected"
+                  : row.ready_at
+                    ? "Ready"
+                    : "Confirmed"}
+          </span>
+          {fresh && (
+            <strong className="ml-1 inline-block rounded-full bg-orange-700 px-2 text-xs text-white">
+              New
+            </strong>
+          )}
+          {row.number && <strong className="block">{row.number}</strong>}
+        </div>
+        <div>
         <span className="inline-flex items-center gap-1">
           <span className="font-semibold tabular-nums">UTR {row.utr}</span>
           <Button
@@ -172,26 +197,37 @@ function OrderRow({
             </span>
           </Button>
         </span>
-        {fresh && (
-          <strong className="rounded-full bg-orange-700 px-2 text-xs text-white">
-            New
-          </strong>
-        )}
-        <span className="min-w-0 grow">
-          {row.customer} · {items} {items === 1 ? "item" : "items"}
-          {row.changed && (
-            <strong className="text-red-800"> ⚠ Menu changed</strong>
+          <span className="block text-sm text-stone-600">
+            {new Date(row.created_at).toLocaleString("en-IN", {
+              day: "numeric",
+              month: "short",
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+          </span>
+        </div>
+        <div className="min-w-0 text-sm space-y-1">
+          <p>
+            <strong>{row.customer}</strong> ·{" "}
+            <a className="underline" href={"tel:" + row.phone}>
+              {row.phone}
+            </a>{" "}
+            · {items} {items === 1 ? "item" : "items"}
+          </p>
+          <p className="text-stone-600">
+            {row.quote.lines
+              .map((l) => l.name + " × " + l.quantity)
+              .join(", ")}
+          </p>
+          {row.preferred && (
+            <p>
+              <strong>Preferred pickup:</strong> {pickupTime(row.preferred)}
+            </p>
           )}
-          {row.ready_at && row.stage === "confirmed" && " · Ready"}
-        </span>
-        <span className="text-sm text-stone-600">
-          {new Date(row.created_at).toLocaleString("en-IN", {
-            day: "numeric",
-            month: "short",
-            hour: "numeric",
-            minute: "2-digit",
-          })}
-        </span>
+          {row.changed && (
+            <strong className="block text-red-800">⚠ Menu changed</strong>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2">
           {row.stage === "pending" && (
             <>
@@ -238,11 +274,6 @@ function OrderRow({
       {error && <p role="alert">{error}</p>}
       {open && (
         <div className="mt-2 space-y-2 text-sm">
-          <p>
-            <a className="underline" href={"tel:" + row.phone}>
-              {row.phone}
-            </a>
-          </p>
           <ul>
             {row.quote.lines.map((l) => (
               <li key={l.id}>
@@ -250,11 +281,6 @@ function OrderRow({
               </li>
             ))}
           </ul>
-          {row.preferred && (
-            <p>
-              <strong>Preferred pickup:</strong> {pickupTime(row.preferred)}
-            </p>
-          )}
           {row.instructions && <p>{row.instructions}</p>}
           {row.changed && (
             <p className="rounded-lg bg-red-50 text-red-800 p-2">
@@ -333,7 +359,9 @@ export function Orders({
     [stage, show] = useState<Stage>("pending"),
     [query, search] = useState(""),
     [error, fail] = useState(""),
-    [fresh, setFresh] = useState<string[]>([]);
+    [fresh, setFresh] = useState<string[]>([]),
+    [confirmed, setConfirmed] = useState(""),
+    [wanted, go] = useState(1);
   const seen = useRef<Set<string> | null>(null);
   const unlocked = canOrder(r.access);
   const load = useCallback(async () => {
@@ -378,6 +406,7 @@ export function Orders({
       </section>
     );
   const term = query.trim().toLowerCase();
+  const toNotify = rows?.find((x) => x.id === confirmed && x.number);
   const count = (s: Stage) => rows?.filter((x) => x.stage === s).length || 0;
   const list = (rows || []).filter(
     (x) =>
@@ -390,6 +419,14 @@ export function Orders({
   );
   // Longest-waiting first while there is work to do; newest first afterwards.
   if (stage === "completed" || stage === "rejected") list.reverse();
+  const pages = Math.max(1, Math.ceil(list.length / perPage));
+  // Confirming the last order on a page must not leave an empty one behind.
+  const page = Math.min(wanted, pages);
+  const shown = list.slice((page - 1) * perPage, page * perPage);
+  // Pending is oldest first, so new arrivals can land on a later page.
+  const later = list.findIndex(
+    (x, i) => i >= page * perPage && fresh.includes(x.id),
+  );
   const setup =
     !r.ordering_enabled ||
     !r.pickup_enabled ||
@@ -403,7 +440,10 @@ export function Orders({
             key={s}
             variant={s === stage ? "default" : "outline"}
             aria-pressed={s === stage}
-            onClick={() => show(s)}
+            onClick={() => {
+              show(s);
+              go(1);
+            }}
           >
             {s[0].toUpperCase() + s.slice(1)} ({count(s)})
           </Button>
@@ -413,7 +453,10 @@ export function Orders({
           <input
             type="search"
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {
+              search(e.target.value);
+              go(1);
+            }}
             placeholder="Search number, name, phone or UTR"
           />
         </label>
@@ -426,6 +469,29 @@ export function Orders({
         Keep this page open to hear new orders. Delivery and custom requests
         arrive in WhatsApp.
       </p>
+      {toNotify && (
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-xl bg-green-50 p-3 text-green-900"
+          role="status"
+        >
+          <strong className="grow">
+            Order {toNotify.number} confirmed for {toNotify.customer}.
+          </strong>
+          <Button asChild>
+            <a
+              href={whatsappLink(toNotify.phone, customerMessage(toNotify))}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setConfirmed("")}
+            >
+              Send confirmation on WhatsApp
+            </a>
+          </Button>
+          <Button variant="ghost" onClick={() => setConfirmed("")}>
+            Not now
+          </Button>
+        </div>
+      )}
       {error && (
         <p className="notice" role="alert">
           {error}
@@ -453,18 +519,53 @@ export function Orders({
           )}
         </p>
       )}
+      {stage === "pending" && later >= 0 && (
+        <Button
+          variant="outline"
+          onClick={() => go(Math.floor(later / perPage) + 1)}
+        >
+          New order on a later page. Show it
+        </Button>
+      )}
       {!!list.length && (
         <div className="rounded-2xl border bg-white">
-          {list.map((row) => (
+          {shown.map((row) => (
             <OrderRow
               key={row.id}
               row={row}
               fresh={row.stage === "pending" && fresh.includes(row.id)}
               seen={() => setFresh((old) => old.filter((id) => id !== row.id))}
-              done={() => void load()}
+              done={(id) => {
+                if (id) setConfirmed(id);
+                void load();
+              }}
             />
           ))}
         </div>
+      )}
+      {pages > 1 && (
+        <nav
+          aria-label="Order pages"
+          className="flex flex-wrap items-center justify-center gap-3"
+        >
+          <Button
+            variant="outline"
+            disabled={page === 1}
+            onClick={() => go(page - 1)}
+          >
+            Previous
+          </Button>
+          <span className="text-sm">
+            Page {page} of {pages} · {list.length} orders
+          </span>
+          <Button
+            variant="outline"
+            disabled={page === pages}
+            onClick={() => go(page + 1)}
+          >
+            Next
+          </Button>
+        </nav>
       )}
     </>
   );
