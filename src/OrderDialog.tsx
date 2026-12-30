@@ -35,6 +35,7 @@ export default function OrderDialog({
   onMethod,
   custom,
   change,
+  clear,
   close,
   preview,
 }: {
@@ -45,6 +46,7 @@ export default function OrderDialog({
   onMethod: (method: Method) => void;
   custom: boolean;
   change: (id: string, quantity: number) => void;
+  clear: () => void;
   close: () => void;
   preview: boolean;
 }) {
@@ -64,6 +66,12 @@ export default function OrderDialog({
     details: FormData;
   }>();
   const [busy, wait] = useState(false);
+  // Set once a delivery message has been handed to WhatsApp.
+  const [sent, setSent] = useState("");
+  function done() {
+    clear();
+    close();
+  }
   const [error, fail] = useState("");
   const [copyResult, setCopyResult] = useState<{
     text: string;
@@ -77,8 +85,7 @@ export default function OrderDialog({
     ? null
     : estimate(dishes, cart, method === "delivery" ? r.delivery_fee || 0 : 0);
   const price = (value: number) => money(value, r.currency_code);
-  const tooSmall =
-    method === "delivery" && !!bill && bill.subtotal < minimum;
+  const tooSmall = method === "delivery" && !!bill && bill.subtotal < minimum;
   // Custom requests are quotes for a later date, so hours don't block them.
   const closed = !custom && !openAt(r, businessNow(zone));
   const latest =
@@ -205,6 +212,7 @@ export default function OrderDialog({
       const link = whatsappLink(data.phone, message);
       if (tab && !tab.closed) tab.location.replace(link);
       else window.location.assign(link);
+      if (method === "delivery") setSent(link);
     } catch {
       tab?.close();
       fail(
@@ -220,11 +228,13 @@ export default function OrderDialog({
       title={
         payment
           ? "Takeaway payment"
-          : custom
-            ? "Request custom order"
-            : "Your cart"
+          : sent
+            ? "Send it on WhatsApp"
+            : custom
+              ? "Request custom order"
+              : "Your cart"
       }
-      close={close}
+      close={sent ? done : close}
       busy={busy}
     >
       {payment && (
@@ -238,7 +248,26 @@ export default function OrderDialog({
           wait={wait}
         />
       )}
-      <div hidden={!!payment}>
+      {sent && (
+        <div className="grid gap-4">
+          <p role="status">
+            Tap <strong>Send</strong> in WhatsApp to place your request. It is
+            confirmed only when the business accepts it.
+          </p>
+          <Button type="button" onClick={done}>
+            Done, clear my cart
+          </Button>
+          <Button asChild variant="outline">
+            <a href={sent} target="_blank" rel="noopener noreferrer">
+              <MessageCircle aria-hidden /> Open WhatsApp again
+            </a>
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setSent("")}>
+            Not sent? Back to cart
+          </Button>
+        </div>
+      )}
+      <div hidden={!!payment || !!sent}>
         <form
           onSubmit={submit}
           className="order-form"
@@ -349,8 +378,7 @@ export default function OrderDialog({
                 </div>
                 {method === "delivery" && (
                   <div className="flex justify-between">
-                    Estimated delivery charge{" "}
-                    <span>{price(bill.fee)}</span>
+                    Estimated delivery charge <span>{price(bill.fee)}</span>
                   </div>
                 )}
                 <strong className="flex justify-between text-xl">
@@ -358,8 +386,8 @@ export default function OrderDialog({
                 </strong>
                 {tooSmall && (
                   <p role="status">
-                    Add {price(minimum - bill.subtotal)} more to reach
-                    the minimum order before delivery.
+                    Add {price(minimum - bill.subtotal)} more to reach the
+                    minimum order before delivery.
                   </p>
                 )}
               </div>

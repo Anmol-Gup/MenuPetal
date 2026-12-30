@@ -938,6 +938,7 @@ export function MenuView({
             }
             custom={dialog === "custom"}
             change={change}
+            clear={() => setCart({})}
             close={() => open(null)}
             preview={preview || embedded || !r.published}
           />
