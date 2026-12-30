@@ -35,7 +35,7 @@ export default function OrderDialog({
   onMethod,
   custom,
   change,
-  clear,
+  sent,
   close,
   preview,
 }: {
@@ -46,7 +46,7 @@ export default function OrderDialog({
   onMethod: (method: Method) => void;
   custom: boolean;
   change: (id: string, quantity: number) => void;
-  clear: () => void;
+  sent: (link: string) => void;
   close: () => void;
   preview: boolean;
 }) {
@@ -66,12 +66,6 @@ export default function OrderDialog({
     details: FormData;
   }>();
   const [busy, wait] = useState(false);
-  // Set once a delivery message has been handed to WhatsApp.
-  const [sent, setSent] = useState("");
-  function done() {
-    clear();
-    close();
-  }
   const [error, fail] = useState("");
   const [copyResult, setCopyResult] = useState<{
     text: string;
@@ -210,9 +204,10 @@ export default function OrderDialog({
         return;
       }
       const link = whatsappLink(data.phone, message);
+      // Saved before leaving, in case WhatsApp opens in this same tab.
+      if (method === "delivery") sent(link);
       if (tab && !tab.closed) tab.location.replace(link);
       else window.location.assign(link);
-      if (method === "delivery") setSent(link);
     } catch {
       tab?.close();
       fail(
@@ -228,13 +223,11 @@ export default function OrderDialog({
       title={
         payment
           ? "Takeaway payment"
-          : sent
-            ? "Send it on WhatsApp"
-            : custom
-              ? "Request custom order"
-              : "Your cart"
+          : custom
+            ? "Request custom order"
+            : "Your cart"
       }
-      close={sent ? done : close}
+      close={close}
       busy={busy}
     >
       {payment && (
@@ -248,26 +241,7 @@ export default function OrderDialog({
           wait={wait}
         />
       )}
-      {sent && (
-        <div className="grid gap-4">
-          <p role="status">
-            Tap <strong>Send</strong> in WhatsApp to place your request. It is
-            confirmed only when the business accepts it.
-          </p>
-          <Button type="button" onClick={done}>
-            Done, clear my cart
-          </Button>
-          <Button asChild variant="outline">
-            <a href={sent} target="_blank" rel="noopener noreferrer">
-              <MessageCircle aria-hidden /> Open WhatsApp again
-            </a>
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setSent("")}>
-            Not sent? Back to cart
-          </Button>
-        </div>
-      )}
-      <div hidden={!!payment || !!sent}>
+      <div hidden={!!payment}>
         <form
           onSubmit={submit}
           className="order-form"

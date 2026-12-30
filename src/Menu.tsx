@@ -1,10 +1,19 @@
 import { canOrder } from "./billingUtils";
-import { dishOptions, estimate, type Cart, money, openAt, businessNow } from "./orders";
+import {
+  dishOptions,
+  estimate,
+  type Cart,
+  money,
+  openAt,
+  businessNow,
+} from "./orders";
 import {
   cartKey,
   forgetOrder,
   recentOrder,
+  rememberSent,
   savedCart,
+  sentRequest,
 } from "./takeawayText";
 import { Quantity } from "./Quantity";
 import { fontUrl } from "./menuFonts";
@@ -398,7 +407,8 @@ export function MenuView({
     .filter(Boolean)
     .join(", ");
   // The header shows just street and city; the footer has the rest.
-  const shortAddress = [r.address, r.city].filter(Boolean).join(", ") || address;
+  const shortAddress =
+    [r.address, r.city].filter(Boolean).join(", ") || address;
   const appearance = { ...defaults, ...r.menu_appearance };
   const stylesheet = fontUrl(appearance.font);
   const Root = embedded ? "div" : "main";
@@ -420,6 +430,16 @@ export function MenuView({
     }
   }, [cart, keepCart, r.id]);
   const [dialog, open] = useState<"cart" | "custom" | null>(null);
+  const [request, setRequest] = useState(() =>
+    keepCart ? sentRequest(r.id) : null,
+  );
+  function sent(link: string | null) {
+    rememberSent(r.id, link);
+    setRequest(link);
+    if (!link) return;
+    setCart({});
+    open(null);
+  }
   // Link back to an order until it has been collected.
   const [recent, setRecent] = useState<string | null>(null);
   useEffect(() => {
@@ -606,9 +626,7 @@ export function MenuView({
                   key={label}
                   type="button"
                   variant={mode === label ? "default" : "outline"}
-                  className={
-                    "px-2" + (mode === label ? "" : " menu-outline")
-                  }
+                  className={"px-2" + (mode === label ? "" : " menu-outline")}
                   aria-pressed={mode === label}
                   onClick={() => {
                     if (label === mode) return;
@@ -648,6 +666,30 @@ export function MenuView({
             >
               View your recent order
             </a>
+          )}
+          {request && (
+            <div className="notice flex items-start gap-2 text-sm text-left">
+              <p role="status" className="flex-1">
+                <strong>Your request was opened in WhatsApp.</strong> Not sent
+                yet?{" "}
+                <a
+                  className="underline font-semibold"
+                  href={request}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open WhatsApp again
+                </a>
+              </p>
+              <button
+                type="button"
+                aria-label="Dismiss"
+                className="relative shrink-0 after:absolute after:-inset-3"
+                onClick={() => sent(null)}
+              >
+                <X size={18} aria-hidden />
+              </button>
+            </div>
           )}
           {ordering && !hasCart && customButton}
         </div>
@@ -769,9 +811,7 @@ export function MenuView({
           className="pt-5 outline-none"
         >
           <div>
-            <h2 className="text-2xl">
-              {c.name}
-            </h2>
+            <h2 className="text-2xl">{c.name}</h2>
             {c.description && <p className="text-sm mt-1">{c.description}</p>}
           </div>
           <div className="menu-dishes">
@@ -938,7 +978,7 @@ export function MenuView({
             }
             custom={dialog === "custom"}
             change={change}
-            clear={() => setCart({})}
+            sent={sent}
             close={() => open(null)}
             preview={preview || embedded || !r.published}
           />

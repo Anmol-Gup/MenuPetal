@@ -104,7 +104,7 @@ export const policies: Policy[] = [
       ],
       [
         "What stays in your browser",
-        "We use browser storage, not advertising cookies, to keep owners signed in, remember a cart and the chosen order type until the tab is closed, show a recent takeaway order link for 24 hours and remember a few dashboard choices. You can clear it in your browser settings.",
+        "We use browser storage, not advertising cookies, to keep owners signed in, remember a cart and the chosen order type until the tab is closed, keep your last delivery message (including your name, phone number and address) until then so you can reopen it, show a recent takeaway order link for 24 hours and remember a few dashboard choices. You can clear it in your browser settings.",
       ],
       [
         "Services we use",

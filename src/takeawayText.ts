@@ -84,3 +84,24 @@ export function recentOrder(restaurant: string): string | null {
     return null;
   }
 }
+
+// The last delivery message, kept in this tab so an unsent one can be reopened.
+const sentKey = (restaurant: string) => "menupetal:sent:" + restaurant;
+export function sentRequest(restaurant: string) {
+  try {
+    const link = sessionStorage.getItem(sentKey(restaurant));
+    return link?.startsWith("https://wa.me/") ? link : null;
+  } catch {
+    return null;
+  }
+}
+export function rememberSent(restaurant: string, link: string | null) {
+  try {
+    if (link) {
+      sessionStorage.setItem(sentKey(restaurant), link);
+      sessionStorage.removeItem(cartKey(restaurant));
+    } else sessionStorage.removeItem(sentKey(restaurant));
+  } catch {
+    /* Private browsing may disable storage. */
+  }
+}
