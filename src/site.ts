@@ -40,7 +40,7 @@ export const contact = {
     env.VITE_COMPANY_LEGAL_NAME?.trim() ||
     "AG Enterprises & Technologies (OPC) Pvt. Ltd.",
   website: website(
-    env.VITE_COMPANY_WEBSITE?.trim() ?? "https://agenterprises.lovable.app/",
+    env.VITE_COMPANY_WEBSITE?.trim() ?? "https://agenterprisestech.vercel.app/",
   ),
 };
 
