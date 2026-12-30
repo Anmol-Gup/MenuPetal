@@ -61,8 +61,8 @@ type Policy = {
 };
 export const policiesUpdated = "30 December 2026";
 const [starter, plus] = plans.map((plan) => rupees(plan.month));
-// Replace with the exact registered office address once confirmed.
-const registeredAddress = "[Registered office address to be added]";
+const registeredAddress =
+  "397/12/1 Meerapur, Nehru Nagar, Allahabad 211003, Uttar Pradesh";
 const paymentMethod =
   "Plans are paid manually by UPI, using the UPI ID or QR code we share with you. There is no payment gateway, automatic renewal or automatic deduction. We activate or renew a plan after we manually verify that your payment has reached us.";
 const reach: Section = [
