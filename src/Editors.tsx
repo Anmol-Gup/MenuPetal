@@ -217,11 +217,11 @@ export function Entry({
             <label>
               Price
               <input
-                type="number"
+                type="text"
+                inputMode="decimal"
+                pattern="[0-9]{1,10}(\.[0-9]{1,2})?"
+                title="Enter an amount such as 229 or 229.50"
                 required
-                min="0"
-                max="9999999999.99"
-                step=".01"
                 name="price"
                 defaultValue={item?.price}
               />
@@ -256,10 +256,10 @@ export function Entry({
                     <input
                       name={"price-" + p.id}
                       required
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      max="9999999999.99"
+                      type="text"
+                      inputMode="decimal"
+                      pattern="[0-9]{1,10}(\.[0-9]{1,2})?"
+                      title="Enter an amount such as 229 or 229.50"
                       defaultValue={Number.isFinite(p.price) ? p.price : ""}
                     />
                   </label>

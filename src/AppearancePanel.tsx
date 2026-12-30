@@ -5,6 +5,7 @@ import { layouts, themes, type Appearance } from "./menuTheme";
 import { loadMenu, type Restaurant, type Menu } from "./data";
 import { MenuView } from "./Menu";
 import { Button } from "./shared";
+import { visibleDishes } from "./publication";
 import type { Asset } from "./ImageField";
 
 function useAsset(asset: Asset) {
@@ -17,6 +18,32 @@ function useAsset(asset: Asset) {
   }, [asset]);
   return asset instanceof File ? url : asset || undefined;
 }
+
+// Shown only in the preview, so the design can be judged before dishes exist.
+const sampleMenu: Menu = {
+  categories: [
+    { id: "sample", name: "Sample dishes", active: true, sort_order: 0 },
+  ],
+  items: [
+    ["Paneer Tikka", "Cottage cheese with mint chutney", 249, "Veg"],
+    [
+      "Chicken Biryani",
+      "Basmati and saffron, served with raita",
+      299,
+      "Non-Veg",
+    ],
+  ].map(([name, description, price, diet], i) => ({
+    id: "sample-" + i,
+    category_id: "sample",
+    dish_name: String(name),
+    description: String(description),
+    price: Number(price),
+    diet_label: String(diet),
+    active: true,
+    available: true,
+    sort_order: i,
+  })),
+};
 
 export type Design = Appearance & { primary: string };
 export function AppearancePanel({
@@ -56,6 +83,10 @@ export function AppearancePanel({
   useEffect(() => {
     let current = true;
     fail(false);
+    if (!restaurant.id) {
+      setMenu({ categories: [], items: [] });
+      return;
+    }
     loadMenu(restaurant.id, true)
       .then((m) => {
         if (current) setMenu(m);
@@ -69,6 +100,7 @@ export function AppearancePanel({
   }, [restaurant.id, revision]);
   const patch = (next: Partial<Design>) => change({ ...value, ...next });
   const { primary, ...settings } = value;
+  const sampled = !!menu && !visibleDishes(menu).length;
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,43%)]">
       <section className="card @container min-w-0 space-y-5">
@@ -200,6 +232,11 @@ export function AppearancePanel({
         <h2 className="flex items-center text-xl gap-2 mb-4">
           <Smartphone aria-hidden /> Live preview
         </h2>
+        {sampled && (
+          <p className="text-sm mb-3">
+            Showing sample dishes. Yours appear here once you add them.
+          </p>
+        )}
         <div className="relative mx-auto max-w-[430px]">
           <div
             ref={viewport}
@@ -231,7 +268,7 @@ export function AppearancePanel({
                   logo_url,
                   cover_url,
                 }}
-                m={menu}
+                m={sampled ? sampleMenu : menu}
                 embedded
                 preview={false}
                 reload={() => reload(revision + 1)}

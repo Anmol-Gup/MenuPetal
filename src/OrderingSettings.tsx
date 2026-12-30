@@ -377,9 +377,10 @@ export function OrderingSettings({
                 <label hidden={!delivery}>
                   Estimated delivery charge
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
+                    pattern="[0-9]{1,10}(\.[0-9]{1,2})?"
+                    title="Enter an amount such as 229 or 229.50"
                     name="delivery_fee"
                     defaultValue={r?.delivery_fee ?? 0}
                   />
@@ -388,9 +389,10 @@ export function OrderingSettings({
                 <label>
                   Minimum order
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="decimal"
+                    pattern="[0-9]{1,10}(\.[0-9]{1,2})?"
+                    title="Enter an amount such as 229 or 229.50"
                     name="minimum_order"
                     defaultValue={r?.minimum_order ?? 0}
                   />
