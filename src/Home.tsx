@@ -737,7 +737,7 @@ export default function Home() {
             "How do subscriptions and renewals work?":
               "Plans renew monthly by manual payment. Choose Renew in Billing & Plan and message us on WhatsApp or by email for UPI details. We verify each payment manually. If your plan expires, the public menu goes offline, but you can still edit it. Renew to restore access with the same QR code.",
           }).map(([q, a], index) => (
-            <details key={q} className="group">
+            <details key={q} name="faq" className="group">
               <summary className="flex items-center justify-between gap-4 py-5 hover:text-orange-800 focus-visible:outline-orange-700">
                 <span>
                   {index + 1}. {q}
