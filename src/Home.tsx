@@ -663,6 +663,24 @@ export default function Home() {
           </div>
           <Phone />
         </section>
+        <section id="demo-video" aria-labelledby="demo-video-heading" className="wrap blockpad border-t">
+          <h2 id="demo-video-heading">See MenuPetal in action</h2>
+          <p className="mt-2 mb-6">
+            From setting up a menu to receiving the first order, in under four
+            minutes.
+          </p>
+          {/* Captions are part of the picture, so no separate track is needed. */}
+          <video
+            controls
+            playsInline
+            preload="none"
+            poster="/video/menupetal-demo.jpg"
+            aria-label="MenuPetal demo video"
+            className="w-full max-w-4xl mx-auto aspect-video rounded-2xl border bg-black"
+          >
+            <source src="/video/menupetal-demo.mp4" type="video/mp4" />
+          </video>
+        </section>
         <section id="features" className="bg-orange-50/60">
           <div className="wrap blockpad">
             <div className="kicker">Included in both paid plans</div>
