@@ -652,7 +652,7 @@ export default function Profile({
         {r && (
           <>
             <section hidden={panel !== "Branding"} className="card space-y-4">
-              <h2>Restaurant branding</h2>
+              <h2>Business branding</h2>
               <p className="text-sm">
                 Use a square logo and a wide cover. Choose a JPG, JPEG, PNG or
                 WebP up to 2 MB each. Select another file to replace an image.
