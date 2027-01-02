@@ -1391,6 +1391,17 @@ test("WhatsApp request details and international click-to-chat links", async () 
     summary.includes("2 × Butter Chicken (Half plate):") &&
       summary.includes("1 × Butter Chicken (Full plate):"),
   );
+  const placeholder = new FormData();
+  placeholder.set("when", "[Requested date and time]");
+  assert.match(
+    orderText(
+      { ...mixed, business: "Kitchen", currency: "INR" },
+      "custom",
+      placeholder,
+      true,
+    ),
+    /Required time: \[Requested date and time\]/,
+  );
   const quote = {
     business: "A & B",
     currency: "INR",

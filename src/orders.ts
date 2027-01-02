@@ -189,11 +189,14 @@ export function daysAhead(zone: string, days: number) {
 
 // "2026-12-31T16:29" as typed in the business's time zone → "31 Dec 2026, 4:29 pm".
 function readableTime(value: string) {
+  const date = new Date(value + "Z");
+  // The landing page preview passes a placeholder, not a date.
+  if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: "UTC",
-  }).format(new Date(value + "Z"));
+  }).format(date);
 }
 
 export function orderText(
