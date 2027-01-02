@@ -532,6 +532,9 @@ input.appearance-color {
   max-width:100%;
   appearance:none;
 }
+.restaurant-menu[data-cart] button[aria-label="Back to top"] {
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
 .order-form .order-action {
   position: sticky;
   bottom: 0;

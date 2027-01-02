@@ -484,7 +484,7 @@ export function MenuView({
       ? [
           "Delivery estimate " + price(r.delivery_fee || 0),
           !!r.minimum_order && "Delivery min. " + price(r.minimum_order),
-          "Confirmed on WhatsApp",
+          "Confirm on WhatsApp",
         ]
           .filter(Boolean)
           .join(" · ")
@@ -539,6 +539,7 @@ export function MenuView({
   });
   return (
     <Root
+      data-cart={(canCart && count > 0) || undefined}
       tabIndex={-1}
       className="restaurant-menu mx-auto flex flex-col min-h-dvh max-w-[480px] bg-white px-4 outline-none"
       style={menuTheme(r.theme_color, appearance)}
@@ -733,6 +734,9 @@ export function MenuView({
           </div>
         </div>
       )}
+      {groups.length > 0 && (
+        <MenuNavigation groups={groups} embedded={embedded} />
+      )}
       {!groups.length && (
         <section
           role="status"
@@ -807,11 +811,6 @@ export function MenuView({
           </div>
         </details>
       ))}
-      {groups.length > 3 && (
-        <div className="pointer-events-none sticky bottom-20 z-20 flex justify-end py-2">
-          <MenuNavigation groups={groups} />
-        </div>
-      )}
       <footer className="mt-auto pt-4 pb-[env(safe-area-inset-bottom)] text-center">
         {ordering && hasCart && customButton && (
           <div className="mb-4">{customButton}</div>
