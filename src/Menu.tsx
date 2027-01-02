@@ -1,12 +1,5 @@
-import { canOrder } from "./billingUtils";
-import {
-  dishOptions,
-  estimate,
-  type Cart,
-  money,
-  openAt,
-  businessNow,
-} from "./orders";
+import { allowed } from "./access";
+import { estimate, type Cart, money, openAt, businessNow } from "./orders";
 import {
   cartKey,
   forgetOrder,
@@ -15,7 +8,7 @@ import {
   savedCart,
   sentRequest,
 } from "./takeawayText";
-import { Quantity } from "./Quantity";
+import { DishRow, DietMark } from "./DishRow";
 import { fontUrl } from "./menuFonts";
 import { useDishPhotos } from "./useDishPhotos";
 import { MenuNavigation } from "./MenuNavigation";
@@ -24,14 +17,13 @@ import { previewKey, visibleDishes } from "./publication";
 import { lazy, Suspense, useState, useEffect, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  RefreshCw,
   ShoppingBag,
   Search,
   MapPin,
   Clock,
   LockKeyhole,
   Utensils,
-  CookingPot,
+  ChevronDown,
   Check,
   X,
   ScanLine,
@@ -57,6 +49,13 @@ export const sample: Restaurant = {
   theme_color: "#21624c",
   published: true,
   slug: "sample",
+  dinein_enabled: true,
+  ordering_enabled: true,
+  pickup_enabled: true,
+  delivery_enabled: true,
+  custom_orders: true,
+  takeaway_upi: "demo@upi",
+  order_whatsapp: "+910000000000",
 };
 export const demo: Menu = {
   categories: ["Favourites", "Small plates", "Drinks"].map((name, i) => ({
@@ -154,7 +153,7 @@ function MenuPage({
         if (r.ordering_enabled) {
           const { data, error } = await db.rpc("my_menu_access");
           const grant = data?.plans?.[r.id];
-          if (error || !canOrder(grant)) r.ordering_enabled = false;
+          if (error || !allowed(grant)) r.ordering_enabled = false;
         }
         return { r, m: await loadMenu(r.id, true) };
       }
@@ -295,7 +294,6 @@ function MenuPage({
       key={String(!!data.r.ordering_enabled)}
       {...data}
       preview={preview}
-      reload={() => refresh(rev + 1)}
     />
   ) : (
     <main
@@ -365,41 +363,16 @@ function Hours({ r }: { r: Restaurant }) {
     </details>
   );
 }
-function DietMark({ diet }: { diet: string }) {
-  if (diet === "Non-Veg")
-    return (
-      <span
-        aria-hidden
-        className="inline-block border-x-[6px] border-x-transparent border-b-[11px] border-b-red-700"
-      />
-    );
-  return (
-    <span
-      aria-hidden
-      className={
-        "inline-block size-2.5 rounded-full " +
-        (diet === "Veg"
-          ? "bg-green-700"
-          : diet === "Egg"
-            ? "bg-amber-600"
-            : "bg-stone-500")
-      }
-    />
-  );
-}
-
 const OrderDialog = lazy(() => import("./OrderDialog"));
 export function MenuView({
   embedded = false,
   r,
   m,
-  reload,
   preview,
 }: {
   r: Restaurant;
   m: Menu;
   embedded?: boolean;
-  reload: () => void;
   preview: boolean;
 }) {
   const location = [r.address, r.city, r.state, r.postal_code];
@@ -442,6 +415,7 @@ export function MenuView({
   }
   // Link back to an order until it has been collected.
   const [recent, setRecent] = useState<string | null>(null);
+  const [rejected, setRejected] = useState(false);
   useEffect(() => {
     const ticket = recentOrder(r.id);
     if (!ticket) return;
@@ -451,7 +425,10 @@ export function MenuView({
       ({ data }) => {
         if (!current) return;
         if (data?.collected) forgetOrder(r.id);
-        else setRecent(ticket);
+        else {
+          setRecent(ticket);
+          setRejected(data?.status === "rejected");
+        }
       },
       () => current && setRecent(ticket),
     );
@@ -486,10 +463,11 @@ export function MenuView({
       return null;
     }
   });
-  // Nothing is preselected, unless there is only one choice to make.
+  // Guests scanning at a table start on Dine-in. Otherwise nothing is
+  // preselected, unless there is only one choice to make.
   const mode =
     modes.find((m) => m === chosen) ??
-    (modes.length === 1 ? modes[0] : undefined);
+    (r.dinein_enabled || modes.length === 1 ? modes[0] : undefined);
   const [switching, askSwitch] = useState<(typeof modes)[number]>();
   function chooseMode(next: string) {
     setChosen(next);
@@ -500,8 +478,6 @@ export function MenuView({
     }
   }
   const dineIn = mode === "Dine-in";
-  // With Dine-in as the only choice, custom orders must stay reachable.
-  const browseOnly = dineIn && modes.length > 1;
   const canCart = ordering && (mode === "Takeaway" || mode === "Delivery");
   const deliveryTerms =
     mode === "Delivery"
@@ -515,7 +491,8 @@ export function MenuView({
       : mode === "Takeaway" && modes.length === 1
         ? "Takeaway"
         : "";
-  const customButton = r.custom_orders && !browseOnly && (
+  // Shown on Dine-in too: a guest at a table may want to order a cake.
+  const customButton = r.custom_orders && (
     <Button
       type="button"
       variant="outline"
@@ -562,8 +539,6 @@ export function MenuView({
   });
   return (
     <Root
-      data-cart={(canCart && count > 0) || undefined}
-      data-layout={appearance.layout}
       tabIndex={-1}
       className="restaurant-menu mx-auto flex flex-col min-h-dvh max-w-[480px] bg-white px-4 outline-none"
       style={menuTheme(r.theme_color, appearance)}
@@ -577,33 +552,24 @@ export function MenuView({
           Private Preview · Draft
         </div>
       )}
-      <header className="menu-header -mx-4 text-center">
-        {appearance.cover && <Photo path={r.cover_url} cover />}
-        <div className="relative px-4 pt-5 grid gap-1 justify-items-center">
-          <Button
-            type="button"
-            className="absolute right-1 top-3 p-3"
-            aria-label="Refresh menu"
-            variant="ghost"
-            onClick={reload}
-          >
-            <RefreshCw />
-          </Button>
-          {appearance.logo && <Photo path={r.logo_url} />}
-          <h1 className="px-7 text-[1.7rem]">{r.name}</h1>
-          {r.tagline && <p>{r.tagline}</p>}
-          {r.business_description && (
-            <p className="text-sm whitespace-pre-line">
-              {r.business_description}
-            </p>
-          )}
-          {!!r.cuisines?.length && (
-            <p className="text-sm font-semibold text-orange-800">
-              {r.cuisines.join(" · ")}
-            </p>
-          )}
+      <header className="menu-header -mx-4 border-b pb-4">
+        <Photo path={r.cover_url} cover />
+        <div className="flex items-start gap-3 px-4 pt-5">
+          <div className="min-w-0 grow space-y-1">
+            <h1 className="text-[1.7rem] leading-tight">{r.name}</h1>
+            {r.tagline && <p>{r.tagline}</p>}
+            {!!r.cuisines?.length && (
+              <p className="text-sm font-semibold text-orange-800">
+                {r.cuisines.join(" · ")}
+              </p>
+            )}
+          </div>
+          <Photo path={r.logo_url} />
         </div>
-        <div className="grid justify-items-center gap-1 text-sm mt-2 px-4 text-stone-600">
+        <div className="grid gap-1 px-4 text-sm text-stone-600">
+          {r.business_description && (
+            <p className="whitespace-pre-line">{r.business_description}</p>
+          )}
           {address && (
             <address className="not-italic">
               <MapPin className="inline-block mr-1" size={15} aria-hidden />
@@ -661,10 +627,15 @@ export function MenuView({
           )}
           {recent && (
             <a
-              className="underline font-semibold text-sm"
+              className={
+                "underline font-semibold text-sm " +
+                (rejected ? "block rounded-xl bg-red-50 p-3 text-red-800" : "")
+              }
               href={"/takeaway#" + recent}
             >
-              View your recent order
+              {rejected
+                ? "Your payment was rejected. View details"
+                : "View your recent order"}
             </a>
           )}
           {request && (
@@ -736,7 +707,7 @@ export function MenuView({
                 aria-pressed={v === diet}
                 variant="outline"
                 className={
-                  "flex-1 whitespace-nowrap px-2 py-2.5 gap-1.5 " +
+                  "whitespace-nowrap rounded-full px-4 py-2 gap-1.5 " +
                   (v === diet ? "menu-selected border-transparent" : "")
                 }
                 onClick={() => filter(v)}
@@ -761,9 +732,6 @@ export function MenuView({
             )}
           </div>
         </div>
-      )}
-      {groups.length > 0 && (
-        <MenuNavigation groups={groups} embedded={embedded} />
       )}
       {!groups.length && (
         <section
@@ -803,102 +771,48 @@ export function MenuView({
         </section>
       )}
       {groups.map((c) => (
-        <section
-          key={c.id}
-          tabIndex={-1}
-          id={"group-" + c.id}
+        <details
+          // Searching or filtering reopens categories the customer had closed.
+          key={c.id + String(filtered)}
+          open
+          data-group={c.id}
           aria-label={c.name}
-          className="pt-5 outline-none"
+          className="menu-group border-b last-of-type:border-b-0"
         >
+          <summary className="flex cursor-pointer items-center justify-between gap-3 pt-5 pb-1">
+            <h2 className="text-xl [overflow-wrap:anywhere]">{c.name}</h2>
+            <ChevronDown aria-hidden className="shrink-0" />
+          </summary>
+          {c.description && <p className="text-sm">{c.description}</p>}
           <div>
-            <h2 className="text-2xl">{c.name}</h2>
-            {c.description && <p className="text-sm mt-1">{c.description}</p>}
-          </div>
-          <div className="menu-dishes">
             {c.dishes.map((i) => (
-              <article
+              <DishRow
                 key={i.id}
-                className="flex items-center gap-3 py-3 border-b last:border-0"
-              >
-                <div className="min-w-0 grow space-y-1">
-                  <h3 className="text-[17px] leading-snug">
-                    <span className="mr-2" title={i.diet_label}>
-                      <DietMark diet={i.diet_label} />
-                      <span className="sr-only">{i.diet_label} · </span>
-                    </span>
-                    {i.dish_name}
-                  </h3>
-                  {appearance.descriptions && i.description && (
-                    <p className="text-sm leading-snug">{i.description}</p>
-                  )}
-                  {dishOptions(i).map((option) => (
-                    <div
-                      key={option.id}
-                      className="flex flex-wrap items-center gap-2 py-1"
-                    >
-                      <div className="font-bold tabular-nums flex flex-wrap gap-2 items-center">
-                        {option.label && (
-                          <span className="text-sm font-medium [overflow-wrap:anywhere]">
-                            {option.label}
-                          </span>
-                        )}
-                        {price(option.price)}
-                        {!option.available && (
-                          <strong className="bg-red-50 text-red-800 text-xs px-2 py-1 rounded-md">
-                            SOLD OUT
-                          </strong>
-                        )}
-                      </div>
-                      {canCart && !option.available && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="ml-auto h-10 px-3 text-sm rounded-lg"
-                          disabled
-                        >
-                          Add
-                        </Button>
-                      )}
-                      {canCart && option.available && (
-                        <div className="ml-auto">
-                          <Quantity
-                            name={option.dish_name}
-                            count={cart[option.id] || 0}
-                            change={(n) => change(option.id, n)}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                {appearance.images && (
-                  <div
-                    className="dish-photo grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-orange-50"
-                    aria-hidden="true"
-                  >
-                    <CookingPot
-                      className="text-orange-800 opacity-60"
-                      size={32}
-                      strokeWidth={1.5}
-                    />
-                    {i.image_url && (
-                      <Photo
-                        path={
-                          i.image_url.startsWith("https://")
-                            ? i.image_url
-                            : photos.get(i.image_url)
-                        }
-                        dish
-                      />
-                    )}
-                  </div>
-                )}
-              </article>
+                dish={i}
+                price={price}
+                description={
+                  appearance.descriptions ? i.description : undefined
+                }
+                photo={
+                  appearance.images && i.image_url
+                    ? i.image_url.startsWith("https://")
+                      ? i.image_url
+                      : (photos.get(i.image_url) ?? "")
+                    : undefined
+                }
+                cart={cart}
+                change={canCart ? change : undefined}
+              />
             ))}
           </div>
-        </section>
+        </details>
       ))}
-      <footer className="mt-auto pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
+      {groups.length > 3 && (
+        <div className="pointer-events-none sticky bottom-20 z-20 flex justify-end py-2">
+          <MenuNavigation groups={groups} />
+        </div>
+      )}
+      <footer className="mt-auto pt-4 pb-[env(safe-area-inset-bottom)] text-center">
         {ordering && hasCart && customButton && (
           <div className="mb-4">{customButton}</div>
         )}
@@ -925,11 +839,14 @@ export function MenuView({
             className="menu-selected flex flex-wrap items-center justify-between gap-2 w-full rounded-xl p-3 font-semibold shadow-lg"
             onClick={() => open("cart")}
           >
-            <span className="inline-flex items-center gap-2">
-              <ShoppingBag aria-hidden />
-              View cart ({count})
+            <span>
+              {count} item{count === 1 ? "" : "s"} added ·{" "}
+              {price(bill.subtotal)}
             </span>
-            <span>{price(bill.subtotal)}</span>
+            <span className="inline-flex items-center gap-2">
+              View cart
+              <ShoppingBag aria-hidden size={18} />
+            </span>
           </button>
         </div>
       )}
@@ -980,7 +897,7 @@ export function MenuView({
             change={change}
             sent={sent}
             close={() => open(null)}
-            preview={preview || embedded || !r.published}
+            preview={preview || embedded || !r.published || r.id === sample.id}
           />
         </Suspense>
       )}

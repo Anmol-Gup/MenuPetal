@@ -12,20 +12,16 @@ function luminance(rgb: number[]) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export const layouts = ["Compact list", "Detailed list", "Grid"] as const;
 export const themes = [
   ["Classic", "#c44408", "#ffffff"],
   ["Fresh", "#21624c", "#fffbf0"],
-  ["Luxury", "#e6ba65", "#181714"],
   ["Café", "#774426", "#fff3df"],
-  ["Spice", "#ba252c", "#ffffff"],
   ["Modern", "#205ab5", "#f2f5fa"],
 ] as const;
 
 export type Appearance = {
   background: string;
   font: FontKey;
-  layout: (typeof layouts)[number];
   images: boolean;
   descriptions: boolean;
   logo: boolean;
@@ -34,7 +30,6 @@ export type Appearance = {
 export const defaults: Appearance = {
   background: "#ffffff",
   font: "Modern",
-  layout: "Compact list",
   images: true,
   descriptions: true,
   logo: true,

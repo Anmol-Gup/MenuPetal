@@ -636,12 +636,10 @@ test("migration, publication and tenant isolation", async () => {
   }
   await db.exec("reset role;reset app.uid");
   await db.exec(await readFile("supabase/migrations/015_billing.sql", "utf8"));
-  const catalog = await readFile("supabase/functions/_shared/plans.ts", "utf8");
-  const { transformWithEsbuild } = await import("vite");
-  const { code } = await transformWithEsbuild(catalog, "plans.ts");
-  const { plans } = await import(
-    "data:text/javascript;base64," + Buffer.from(code).toString("base64")
-  );
+  const plans = [
+    { id: "digital", month: 49 },
+    { id: "whatsapp", month: 149 },
+  ];
   const login = (id) => db.exec(`set role authenticated;set app.uid='${id}'`);
   const owner = () => login(seller.owner_id);
   const admin = () => login(a);
@@ -1306,6 +1304,28 @@ test("migration, publication and tenant isolation", async () => {
   const paid = (await rpc("select takeaway_receipt($1) as o", [ticket1]))[0].o;
   assert.equal(paid.utr, "555500000001");
   assert(!("phone" in paid));
+  await db.exec("reset role;reset app.uid");
+  await db.exec(
+    await readFile("supabase/migrations/027_free_publishing.sql", "utf8"),
+  );
+  const access = async (ordering) =>
+    (await db.query("select has_menu_access($1,$2) as ok", [seller.id, ordering]))
+      .rows[0].ok;
+  const business = `restaurant_id='${seller.id}'`;
+  // Suspension still blocks a business.
+  await db.exec(`update menuzest_private.access set suspended=true where ${business}`);
+  assert.equal(await access(false), false);
+  assert.equal(await access(true), false);
+  // No plan at all is enough to publish and take orders.
+  await db.exec(`delete from menuzest_private.access where ${business}`);
+  assert.equal(await access(false), true);
+  assert.equal(await access(true), true);
+  await db.exec(
+    `insert into menuzest_private.access(restaurant_id,plan,starts_at,source,complimentary,suspended)
+     values ('${seller.id}','digital',now(),'admin_granted',true,true)
+     on conflict (restaurant_id) do update set suspended = true`,
+  );
+  assert.equal(await access(false), false);
   await db.close();
 });
 
@@ -1368,8 +1388,8 @@ test("WhatsApp request details and international click-to-chat links", async () 
     false,
   );
   assert(
-    summary.includes("Butter Chicken (Half plate) × 2") &&
-      summary.includes("Butter Chicken (Full plate) × 1"),
+    summary.includes("2 × Butter Chicken (Half plate):") &&
+      summary.includes("1 × Butter Chicken (Full plate):"),
   );
   const quote = {
     business: "A & B",
@@ -1389,8 +1409,9 @@ test("WhatsApp request details and international click-to-chat links", async () 
       form.set("occasion", "Party");
       form.set("size", "1 kg");
       form.set("details", "Blue & gold");
+      form.set("when", "2026-12-31T16:29");
     }
-    const message = orderText(quote, method, form, method === "custom", false);
+    const message = orderText(quote, method, form, method === "custom");
     for (const phone of ["+919876543210", "+442079460018"]) {
       const link = new URL(whatsappLink(phone, message));
       assert.equal(link.pathname, "/" + phone.slice(1));
@@ -1398,9 +1419,10 @@ test("WhatsApp request details and international click-to-chat links", async () 
     }
     if (method === "custom") {
       assert.match(message, /Blue & gold/);
+      assert.match(message, /Required time: 31 Dec 2026, 4:29\s?pm/);
       assert.doesNotMatch(message, /Subtotal|Estimated total/);
     } else {
-      assert.match(message, /Crème #1 × 2/);
+      assert.match(message, /2 × Crème #1:/);
       assert.match(message, /100.50/);
     }
     if (method === "pickup") assert.match(message, /Phone: [+]442079460018/);
@@ -1412,54 +1434,3 @@ test("WhatsApp request details and international click-to-chat links", async () 
   }
 });
 
-test("subscription emails use current plans, escaped business names and renewal links", async () => {
-  const { build } = await import("vite");
-  const result = await build({
-    configFile: false,
-    logLevel: "silent",
-    build: {
-      write: false,
-      lib: {
-        entry: "supabase/functions/subscription-emails/message.ts",
-        formats: ["es"],
-        fileName: "mail",
-      },
-    },
-  });
-  const { compose } = await import(
-    "data:text/javascript;base64," +
-      Buffer.from(result[0].output[0].code).toString("base64")
-  );
-  for (const event_name of [
-    "activated",
-    "renewed",
-    "week",
-    "three",
-    "tomorrow",
-    "expired",
-  ]) {
-    for (const tier of ["digital", "whatsapp"]) {
-      const { subject, text, html } = compose(
-        {
-          event_name,
-          tier,
-          business: "Café & <Example>",
-          expiry: "2027-01-10T18:30:00Z",
-        },
-        "919250301128",
-        "test@example.org",
-      );
-      assert.match(subject, /MenuPetal/);
-      assert(!html.includes("<Example>"));
-      assert(text.includes("11 January 2027"));
-      assert(
-        text.includes(tier === "digital" ? "₹49 monthly" : "₹149 monthly"),
-      );
-      const url = new URL(
-        text.split("\n").find((line) => line.startsWith("https://wa.me/")),
-      );
-      assert.equal(url.pathname, "/919250301128");
-      assert(url.searchParams.get("text").includes("Café & <Example>"));
-    }
-  }
-});

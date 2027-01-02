@@ -36,7 +36,7 @@ function menuLink(path: string) {
 }
 export const diets = ["Veg", "Non-Veg", "Egg", "Other"];
 export type Restaurant = {
-  access?: import("./Plans").Access;
+  access?: import("./access").Access;
   business_description?: string;
   ordering_enabled?: boolean;
   takeaway_upi?: string | null;

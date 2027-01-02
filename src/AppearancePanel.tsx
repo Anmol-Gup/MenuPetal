@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Check, Smartphone } from "lucide-react";
-import { FontPicker } from "./FontPicker";
-import { layouts, themes, type Appearance } from "./menuTheme";
+import { fonts, type FontKey } from "./menuFonts";
+import { themes, type Appearance } from "./menuTheme";
 import { loadMenu, type Restaurant, type Menu } from "./data";
 import { MenuView } from "./Menu";
 import { Button } from "./shared";
@@ -112,7 +112,7 @@ export function AppearancePanel({
         </div>
         <div>
           <h3 className="mb-3">Theme presets</h3>
-          <div className="grid gap-2 grid-cols-2 @min-[26rem]:grid-cols-3">
+          <div className="grid gap-2 grid-cols-2">
             {themes.map(([name, accent, background]) => {
               const selected =
                 primary.toLowerCase() === accent &&
@@ -149,45 +149,53 @@ export function AppearancePanel({
             })}
           </div>
         </div>
-        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
-          {(
-            [
-              ["primary", "Primary color"],
-              ["background", "Background"],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key}>
-              {label}
-              <span className="relative flex items-center mt-1.5">
-                <input
-                  type="color"
-                  className="cursor-pointer appearance-color"
-                  value={value[key]}
-                  onChange={(e) => patch({ [key]: e.target.value })}
-                />
-                <span
-                  aria-hidden
-                  className="absolute left-14 pointer-events-none font-normal"
-                >
-                  {value[key].toUpperCase()}
+        <details>
+          <summary className="cursor-pointer py-2 text-sm font-semibold">
+            Custom colours
+          </summary>
+          <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
+            {(
+              [
+                ["primary", "Primary color"],
+                ["background", "Background"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <span className="relative flex items-center mt-1.5">
+                  <input
+                    type="color"
+                    className="cursor-pointer appearance-color"
+                    value={value[key]}
+                    onChange={(e) => patch({ [key]: e.target.value })}
+                  />
+                  <span
+                    aria-hidden
+                    className="absolute left-14 pointer-events-none font-normal"
+                  >
+                    {value[key].toUpperCase()}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
-        </div>
+              </label>
+            ))}
+          </div>
+        </details>
         <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
-          <FontPicker value={value.font} change={(font) => patch({ font })} />
           <label>
-            Menu layout
+            Font style
             <select
-              value={value.layout}
-              onChange={(e) =>
-                patch({ layout: e.target.value as Appearance["layout"] })
-              }
+              value={value.font}
+              onChange={(e) => patch({ font: e.target.value as FontKey })}
             >
-              {layouts.map((l) => (
-                <option key={l}>{l}</option>
+              {Object.keys(fonts).map((name) => (
+                <option key={name}>{name}</option>
               ))}
+              {/* Saved before the list was shortened, so it stays selectable. */}
+              {!(value.font in fonts) && (
+                <option value={value.font}>
+                  {value.font.replace("google:", "")}
+                </option>
+              )}
             </select>
           </label>
         </div>
@@ -196,8 +204,6 @@ export function AppearancePanel({
             [
               ["images", "Dish images"],
               ["descriptions", "Descriptions"],
-              ["logo", "Restaurant logo"],
-              ["cover", "Cover image"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -226,6 +232,12 @@ export function AppearancePanel({
             </button>
           ))}
         </div>
+        {value.images && (
+          <p className="text-sm text-stone-600">
+            Only dishes with a photo show an image. Add photos in Menu
+            Management.
+          </p>
+        )}
         {children}
       </section>
       <section className="min-w-0 rounded-2xl border bg-white shadow-sm p-2 sm:p-4">
@@ -271,7 +283,6 @@ export function AppearancePanel({
                 m={sampled ? sampleMenu : menu}
                 embedded
                 preview={false}
-                reload={() => reload(revision + 1)}
               />
             ) : (
               <p role="status" className="p-5">

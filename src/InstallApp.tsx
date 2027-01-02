@@ -113,7 +113,7 @@ export function InstallApp({ explain = false }: { explain?: boolean }) {
           </p>
           <p className="text-sm">
             If installation is unavailable, bookmark this page. You need an
-            internet connection to manage menus and subscriptions.
+            internet connection to manage menus and orders.
           </p>
         </Dialog>
       )}

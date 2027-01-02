@@ -2,7 +2,7 @@
   "id": "/dashboard",
   "name": "MenuPetal",
   "short_name": "MenuPetal",
-  "description": "Manage your digital menus and MenuPetal plans.",
+  "description": "Manage your digital menus and orders.",
   "start_url": "/dashboard?launch=app",
   "scope": "/dashboard",
   "display": "standalone",

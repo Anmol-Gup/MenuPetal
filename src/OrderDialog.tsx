@@ -7,7 +7,6 @@ import {
 import { Copy, MessageCircle } from "lucide-react";
 import { db, type Restaurant, type Dish } from "./data";
 import { Dialog } from "./Dialog";
-import { ImageField, type Asset } from "./ImageField";
 import { Button } from "./shared";
 import {
   businessNow,
@@ -71,8 +70,6 @@ export default function OrderDialog({
     text: string;
     copied: boolean;
   } | null>(null);
-  const [photo, setPhoto] = useState<Asset>(null);
-  const [checking, check] = useState(false);
   const zone = r.time_zone || "UTC";
   const minimum = r.minimum_order || 0;
   const bill = custom
@@ -89,7 +86,7 @@ export default function OrderDialog({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     e.stopPropagation();
-    if (busy || preview || !db || checking || tooSmall) return;
+    if (busy || preview || !db || tooSmall) return;
     const f = new FormData(e.currentTarget);
     const get = (key: string) => String(f.get(key) || "").trim();
     if (
@@ -193,7 +190,7 @@ export default function OrderDialog({
         });
         return;
       }
-      const message = orderText(data, method, f, custom, !!photo);
+      const message = orderText(data, method, f, custom);
       if (copyOnly) {
         try {
           await navigator.clipboard.writeText(message);
@@ -302,19 +299,7 @@ export default function OrderDialog({
                     placeholder="Flavour, design, colours or message"
                   />
                 </label>
-                <ImageField
-                  label="Reference image (optional)"
-                  value={photo}
-                  onChange={(value) => {
-                    setCopyResult(null);
-                    setPhoto(value);
-                  }}
-                  onCheck={(delta) => check(delta > 0)}
-                />
-                <p className="text-sm">
-                  Preview only. Attach the original image yourself in WhatsApp.
-                  MenuPetal does not upload it.
-                </p>
+                <p className="text-sm">Attach a photo in WhatsApp.</p>
               </>
             )}
             {!custom &&
@@ -444,7 +429,7 @@ export default function OrderDialog({
             )}
             {preview ? (
               <p className="notice">
-                Preview only. Requests can be sent from the published menu.
+                Preview only. Nothing is sent from here.
               </p>
             ) : (
               <div className="order-action">
@@ -453,7 +438,7 @@ export default function OrderDialog({
                     {error}
                   </p>
                 )}
-                <Button type="submit" disabled={tooSmall || busy || checking}>
+                <Button type="submit" disabled={tooSmall || busy}>
                   {method !== "pickup" && <MessageCircle aria-hidden />}
                   {busy
                     ? "Checking…"
@@ -470,7 +455,7 @@ export default function OrderDialog({
                   type="submit"
                   variant="outline"
                   value="copy"
-                  disabled={tooSmall || busy || checking}
+                  disabled={tooSmall || busy}
                 >
                   <Copy className="size-4 shrink-0" aria-hidden />
                   Copy WhatsApp message

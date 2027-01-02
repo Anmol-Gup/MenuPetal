@@ -4,12 +4,7 @@ import { db } from "./data";
 import { whatsappLink, type Quote } from "./orders";
 import regularFont from "./fonts/receipt-regular.ttf?url";
 import boldFont from "./fonts/receipt-bold.ttf?url";
-import {
-  pickupTime,
-  receiptUrl,
-  rupees,
-  summary,
-} from "./takeawayText";
+import { pickupTime, receiptUrl, rupees, summary } from "./takeawayText";
 import { Button } from "./shared";
 
 type Order = {
@@ -99,7 +94,8 @@ async function downloadPdf(o: Order) {
   let font = { size: 10, bold: false, color: "#1e1a17" };
   // jsPDF cannot shape Hindi and other complex scripts, but the browser can,
   // so text outside the embedded font is drawn as a picture.
-  const embedded = /^[\u0020-\u007e\u00a0-\u017f\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac\u20b9]*$/;
+  const embedded =
+    /^[\u0020-\u007e\u00a0-\u017f\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac\u20b9]*$/;
   const scale = 12; // canvas pixels per millimetre
   function canvasFont() {
     const canvas = document.createElement("canvas");
@@ -310,7 +306,8 @@ export default function Receipt() {
       set(data);
     }
   }, [ticket]);
-  const finished = !!order && (order.status === "rejected" || !!order.collected);
+  const finished =
+    !!order && (order.status === "rejected" || !!order.collected);
   useEffect(() => {
     void load();
   }, [load]);
@@ -558,6 +555,10 @@ export default function Receipt() {
           >
             {copied ? "Link copied" : "Copy private link"}
           </Button>
+          <p className="text-sm text-center text-stone-600">
+            Copy the private link to open this order later. The shortcut on the
+            menu disappears after 24 hours.
+          </p>
         </div>
       </section>
     </main>

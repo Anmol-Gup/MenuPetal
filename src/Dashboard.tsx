@@ -1,12 +1,9 @@
 import { Orders } from "./Orders";
 import { MessageCircle } from "lucide-react";
 import { isOrderable } from "./orders";
-import { plans } from "./site";
 import { useDashboardApp } from "./InstallApp";
 import { BackToTop } from "./shared";
-import Billing, { PlanComparison } from "./Billing";
-import { PlanAdmin } from "./Plans";
-import { canOrder, menuActive } from "./billingUtils";
+import { allowed } from "./access";
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -45,6 +42,7 @@ import { Entry } from "./Editors";
 import Categories from "./Categories";
 import Overview, { type Filter } from "./Overview";
 import SettingsPage from "./Settings";
+import Billing from "./Billing";
 import QR from "./QR";
 const sections = [
   "Overview",
@@ -53,8 +51,8 @@ const sections = [
   "Categories",
   "My QR Code",
   "Settings",
-  "Billing & Plan",
   "Takeaway Orders",
+  "Billing & Plan",
 ];
 const pages = [
   "",
@@ -63,8 +61,8 @@ const pages = [
   "categories",
   "qr",
   "settings",
-  "billing",
   "orders",
+  "billing",
 ];
 // Sidebar order is independent of route IDs used by the overview shortcuts.
 const sidebarOrder = [
@@ -84,26 +82,20 @@ const icons = [
   Tags,
   QrCode,
   Settings,
-  CreditCard,
   MessageCircle,
+  CreditCard,
 ];
 export default function Dashboard() {
   const user = useUser();
   useDashboardApp(!!user);
   const launch = useSearchParams()[0].get("launch") === "app";
-  const adminRoute = useParams()["*"]?.replace(/\/$/, "") === "admin";
   useTitle("Dashboard • MenuPetal");
   return user === undefined ? (
     <DashboardSkeleton />
   ) : user ? (
     <Workspace key={user} user={user} />
   ) : (
-    <Navigate
-      to={
-        adminRoute ? "/login?admin=1" : launch ? "/login?launch=app" : "/login"
-      }
-      replace
-    />
+    <Navigate to={launch ? "/login?launch=app" : "/login"} replace />
   );
 }
 function DashboardSkeleton() {
@@ -148,11 +140,6 @@ function Workspace({ user }: { user: string }) {
   const page = useParams()["*"]?.replace(/\/$/, "") || "";
   const tab = pages.indexOf(page);
   const [params] = useSearchParams();
-  const requested = plans.find((p) => p.id === params.get("upgrade"));
-  const [rejections, setRejections] = useState<
-    Record<string, string | undefined>
-  >({});
-  const [admin, isAdmin] = useState(false);
   const [profileSection, setProfileSection] = useState("Basic information");
   useEffect(() => {
     if (tab === 1)
@@ -200,10 +187,8 @@ function Workspace({ user }: { user: string }) {
           if (!current) return;
           if (access.error)
             fail(
-              "Could not load plans. Check your connection and Supabase migration 012.",
+              "Could not load your account. Check your connection.",
             );
-          isAdmin(access.data?.admin === true);
-          setRejections(access.data?.rejections ?? {});
           set(
             data.map((row) => ({
               ...row,
@@ -219,16 +204,14 @@ function Workspace({ user }: { user: string }) {
       current = false;
     };
   }, [user, rev]);
-  // Recheck entitlements when returning from admin or another browser tab.
+  // Recheck suspension when returning from another browser tab.
   // Keep mounted owner forms and their unsaved fields intact.
   useEffect(() => {
-    if (!list || page === "admin" || page === "billing") return;
+    if (!list) return;
     let current = true;
     async function refreshAccess() {
       const { data, error } = await db!.rpc("my_menu_access");
       if (!current || error || !data) return;
-      setRejections(data.rejections ?? {});
-      isAdmin(data.admin === true);
       set((prev) =>
         prev?.map((row) => ({ ...row, access: data.plans?.[row.id] })),
       );
@@ -265,7 +248,7 @@ function Workspace({ user }: { user: string }) {
   }, [tab, list]);
   const r = list?.find((r) => r.id === rid);
   const needsSetup = !r;
-  const eligible = !!r && canOrder(r.access);
+  const eligible = !!r && allowed(r.access);
   const [waiting, setWaiting] = useState<{ rid: string; count: number }>();
   const pendingCount = eligible && waiting?.rid === r.id ? waiting.count : 0;
   const countPending = useCallback(
@@ -274,7 +257,7 @@ function Workspace({ user }: { user: string }) {
   );
   // The orders page reports its own count; elsewhere, ask only for the number.
   useEffect(() => {
-    if (!eligible || tab === 7) return;
+    if (!eligible || tab === 6) return;
     let current = true;
     const check = () =>
       db!
@@ -301,7 +284,7 @@ function Workspace({ user }: { user: string }) {
   function navigate(i: number, filter: Filter = "all") {
     go(
       "/dashboard" +
-        (pages[i] ? "/" + pages[i] : admin ? "?view=owner" : "") +
+        (pages[i] ? "/" + pages[i] : "") +
         (filter === "all" ? "" : "?filter=" + filter),
     );
     fail("");
@@ -322,14 +305,9 @@ function Workspace({ user }: { user: string }) {
     ) : (
       <DashboardSkeleton />
     );
-  if (
-    !page &&
-    ((admin && params.get("view") !== "owner") ||
-      params.get("launch") === "app")
-  )
-    return <Navigate replace to={admin ? "/dashboard/admin" : "/dashboard"} />;
-  if (page === "admin" && admin) return <PlanAdmin />;
-  if (tab < 0 || (needsSetup && [2, 3, 4, 7].includes(tab)))
+  if (!page && params.get("launch") === "app")
+    return <Navigate replace to="/dashboard" />;
+  if (tab < 0 || (needsSetup && [2, 3, 4, 6].includes(tab)))
     return <Navigate replace to="/dashboard" />;
   const dishes = tab === 2 && !!r;
   const navigation = (
@@ -354,7 +332,7 @@ function Workspace({ user }: { user: string }) {
         {sidebarOrder.map((i) => {
           const name = sections[i];
           const Icon = icons[i];
-          const locked = needsSetup && [2, 3, 4, 7].includes(i);
+          const locked = needsSetup && [2, 3, 4, 6].includes(i);
           return (
             <Button
               aria-current={tab === i ? "page" : undefined}
@@ -370,7 +348,7 @@ function Workspace({ user }: { user: string }) {
             >
               <Icon />
               {name}
-              {i === 7 && pendingCount > 0 && (
+              {i === 6 && pendingCount > 0 && (
                 <span className="ml-auto rounded-full bg-orange-700 px-2 text-xs font-bold text-white">
                   {pendingCount}
                   <span className="sr-only"> pending</span>
@@ -431,80 +409,13 @@ function Workspace({ user }: { user: string }) {
         >
           {needsSetup && tab === 0 ? "Welcome to MenuPetal" : sections[tab]}
         </h1>
-        {admin && (
-          <Link
-            className="inline-flex items-center min-h-12 px-4 font-semibold bg-orange-100 text-orange-900 rounded-xl"
-            to="/dashboard/admin"
-          >
-            Plan administration
-          </Link>
-        )}
-        {r && tab === 0 && rejections[r.id] && (
-          <p className="notice [overflow-wrap:anywhere]" role="alert">
-            <strong>Payment rejected</strong> · {rejections[r.id]}{" "}
-            <Link className="underline" to="/dashboard/billing">
-              View payment details
-            </Link>
-          </p>
-        )}
         {(note || error) && (
           <p role="status" className="notice">
             {error || note}
           </p>
         )}
-        {tab === 1 && r && requested && (
-          <Button asChild>
-            <Link to={"/dashboard/billing?upgrade=" + requested.id}>
-              Continue to {requested.name} billing
-            </Link>
-          </Button>
-        )}
-        {tab === 1 && !r && requested && (
-          <p className="notice">
-            You chose {requested.name}. Save your Business Portfolio to contact
-            us about activation. Your plan stays Free until payment is verified.
-          </p>
-        )}
-        {tab === 6 ? (
-          r ? (
-            <Billing
-              key={r.id}
-              r={r}
-              sync={(access, reason) => {
-                setRejections((old) => ({ ...old, [r.id]: reason }));
-                set((prev) =>
-                  prev?.map((x) => (x.id === r.id ? { ...x, access } : x)),
-                );
-              }}
-            />
-          ) : (
-            <>
-              <section className="card space-y-4">
-                <h2>You're on the Free plan</h2>
-                <p>
-                  Create your business to add categories, manage dishes and
-                  preview your menu for free. Choose Starter to publish and
-                  share your QR code, or Plus to also take WhatsApp orders.
-                </p>
-                <Button onClick={() => navigate(1)}>Business Portfolio</Button>
-                <p className="text-sm">
-                  Choose a plan below. You’ll set up your Business Portfolio
-                  before payment.
-                </p>
-              </section>
-              <PlanComparison
-                startFree={() => navigate(1)}
-                action={(plan) => (
-                  <Button
-                    className="w-full"
-                    onClick={() => go("/dashboard/profile?upgrade=" + plan.id)}
-                  >
-                    Choose {plan.name}
-                  </Button>
-                )}
-              />
-            </>
-          )
+        {tab === 7 ? (
+          <Billing />
         ) : tab === 5 ? (
           <SettingsPage user={user} logout={logout} />
         ) : tab === 1 ? (
@@ -531,8 +442,7 @@ function Workspace({ user }: { user: string }) {
           <section className="card max-w-2xl space-y-5">
             <h2>Set up your first menu</h2>
             <p>
-              Build and preview your menu for free. Choose a plan when you’re
-              ready to publish.
+              Build your menu, preview it and publish it. It’s free for now.
             </p>
             <ol className="space-y-4">
               {[
@@ -555,12 +465,12 @@ function Workspace({ user }: { user: string }) {
               Set up Business Portfolio
             </Button>
           </section>
-        ) : tab === 7 ? (
+        ) : tab === 6 ? (
           <Orders key={r.id} r={r} onPending={countPending} />
         ) : tab === 4 ? (
           <QR
             key={rid}
-            r={menuActive(r.access) ? r : { ...r, published: false }}
+            r={allowed(r.access) ? r : { ...r, published: false }}
           />
         ) : (
           <Manage

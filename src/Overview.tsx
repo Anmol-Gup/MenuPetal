@@ -1,8 +1,7 @@
 import { isOrderable } from "./orders";
-import { PlanPanel } from "./Plans";
-import { menuActive } from "./billingUtils";
+import { allowed } from "./access";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
   Circle,
@@ -35,13 +34,8 @@ export default function Overview({
   navigate: (tab: number, filter?: Filter) => void;
   updated: (r: Restaurant) => void;
 }) {
-  const [params] = useSearchParams();
-  const upgrade = params.get("upgrade") === "whatsapp";
-  const [showPlans, togglePlans] = useState(
-    upgrade || params.get("plans") === "open",
-  );
-  const paid = menuActive(r.access);
-  const live = r.published && paid;
+  const active = allowed(r.access);
+  const live = r.published && active;
   const [previewed, mark] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -93,7 +87,7 @@ export default function Overview({
       "appearance",
     ],
     ["Preview menu", previewed && visibleCount > 0, "preview"],
-    ["Activate plan and publish", live, "publish"],
+    ["Publish menu", live, "publish"],
   ] as const;
   const stats = [
     ["Total dishes", menu.items.length, 2, "all"],
@@ -102,10 +96,6 @@ export default function Overview({
     ["Total categories", menu.categories.length, 3, "all"],
   ] as const;
   async function toggle() {
-    if (!menuActive(r.access)) {
-      navigate(6);
-      return;
-    }
     if (busy || (!r.published && issue) || !confirmVisibility(!r.published))
       return;
     wait(true);
@@ -151,7 +141,9 @@ export default function Overview({
           </div>
           <p>
             {live ? "Guests can open your menu. " : "Your menu is private. "}
-            {issue || (!r.published ? "Ready to publish when you are." : "")}
+            {!active
+              ? "This business is suspended. Contact MenuPetal support."
+              : issue || (!r.published ? "Ready to publish when you are." : "")}
           </p>
           {live && (
             <Link className="text-orange-800 underline" to={"/menu/" + r.slug}>
@@ -161,26 +153,22 @@ export default function Overview({
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
         </div>
-        <Button
-          variant={live ? "outline" : "default"}
-          disabled={busy || (!r.published && !!issue)}
-          onClick={toggle}
-        >
-          {busy
-            ? "Saving…"
-            : live
-              ? "Unpublish menu"
-              : r.published
-                ? "Restore access"
-                : "Publish Menu"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to={preview} target="_blank" rel="noopener">
+              <Eye />
+              Preview menu
+            </Link>
+          </Button>
+          <Button
+            variant={live ? "outline" : "default"}
+            disabled={busy || !active || (!r.published && !!issue)}
+            onClick={toggle}
+          >
+            {busy ? "Saving…" : r.published ? "Unpublish menu" : "Publish Menu"}
+          </Button>
+        </div>
       </section>
-      <PlanPanel
-        upgrade={upgrade}
-        r={r}
-        open={showPlans}
-        toggle={togglePlans}
-      />
       <section
         aria-label="Menu statistics"
         className="grid grid-cols-2 lg:grid-cols-4 gap-3"
@@ -205,99 +193,84 @@ export default function Overview({
           off the public menu without changing their individual status.
         </p>
       )}
-      <div className="grid lg:grid-cols-2 gap-5">
-        <section className="card">
-          <h2>Setup checklist</h2>
-          <p className="text-sm my-2">
-            {steps.filter((s) => s[1]).length} of {steps.length} complete
-          </p>
-          {steps.map(([label, complete, tab]) => {
-            const Icon = complete ? CircleCheck : Circle;
-            const content = (
-              <>
-                <Icon
-                  size={19}
-                  aria-hidden
-                  className={complete ? "text-green-700" : "text-stone-400"}
-                />
-                <span className="sr-only">
-                  {complete ? "Completed" : "Pending"}
-                </span>
-                {label}
-              </>
-            );
-            const style =
-              "w-full flex items-center gap-3 py-3 border-t text-left text-sm font-semibold hover:text-orange-800";
-            if (tab === "appearance" || tab === "contact" || tab === "hours")
-              return (
-                <Link
-                  key={label}
-                  className={style}
-                  to={"/dashboard/profile?section=" + tab}
-                >
-                  {content}
-                </Link>
-              );
-            if (tab === "publish")
-              return (
-                <button
-                  key={label}
-                  className={style}
-                  onClick={() => {
-                    if (!paid) navigate(6);
-                    document.getElementById("publication")?.focus();
-                  }}
-                >
-                  {content}
-                </button>
-              );
-            return tab !== "preview" ? (
-              <button
-                key={label}
-                className={style}
-                onClick={() => navigate(tab)}
-              >
-                {content}
-              </button>
-            ) : (
+      <section className="card">
+        <h2>Quick actions</h2>
+        <div className="mt-5 flex flex-wrap gap-2">
+          {(
+            [
+              [3, "Manage categories", Tags],
+              [2, "Manage menu items", Utensils],
+              [1, "Business Portfolio", Store],
+              [4, "QR code", QrCode],
+            ] as const
+          ).map(([tab, label, Icon]) => (
+            <Button key={tab} variant="outline" onClick={() => navigate(tab)}>
+              <Icon />
+              {label}
+            </Button>
+          ))}
+        </div>
+      </section>
+      <section className="card">
+        <h2>Setup checklist</h2>
+        <p className="text-sm my-2">
+          {steps.filter((s) => s[1]).length} of {steps.length} complete
+        </p>
+        {steps.map(([label, complete, tab]) => {
+          const Icon = complete ? CircleCheck : Circle;
+          const content = (
+            <>
+              <Icon
+                size={19}
+                aria-hidden
+                className={complete ? "text-green-700" : "text-stone-400"}
+              />
+              <span className="sr-only">
+                {complete ? "Completed" : "Pending"}
+              </span>
+              {label}
+            </>
+          );
+          const style =
+            "w-full flex items-center gap-3 py-3 border-t text-left text-sm font-semibold hover:text-orange-800";
+          if (tab === "appearance" || tab === "contact" || tab === "hours")
+            return (
               <Link
                 key={label}
                 className={style}
-                to={preview}
-                target="_blank"
-                rel="noopener"
+                to={"/dashboard/profile?section=" + tab}
               >
                 {content}
-                <ArrowUpRight size={16} />
               </Link>
             );
-          })}
-        </section>
-        <section className="card">
-          <h2>Quick actions</h2>
-          <div className="mt-5 flex flex-wrap gap-2">
-            {(
-              [
-                [3, "Manage categories", Tags],
-                [2, "Manage menu items", Utensils],
-                [1, "Business Portfolio", Store],
-                [4, "QR code", QrCode],
-              ] as const
-            ).map(([tab, label, Icon]) => (
-              <Button key={tab} variant="outline" onClick={() => navigate(tab)}>
-                <Icon />
-                {label}
-              </Button>
-            ))}
-            <Button asChild>
-              <Link to={preview} target="_blank" rel="noopener">
-                <Eye />
-                Preview menu
-              </Link>
-            </Button>
-          </div>
-        </section>
-      </div>
+          if (tab === "publish")
+            return (
+              <button
+                key={label}
+                className={style}
+                onClick={() => document.getElementById("publication")?.focus()}
+              >
+                {content}
+              </button>
+            );
+          return tab !== "preview" ? (
+            <button key={label} className={style} onClick={() => navigate(tab)}>
+              {content}
+            </button>
+          ) : (
+            <Link
+              key={label}
+              className={style}
+              to={preview}
+              target="_blank"
+              rel="noopener"
+            >
+              {content}
+              <ArrowUpRight size={16} />
+            </Link>
+          );
+        })}
+      </section>
     </>
   );
 }

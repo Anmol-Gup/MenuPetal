@@ -58,9 +58,7 @@ export function openAt(
   const today = hours[days[day]];
   const before = hours[days[(day + 6) % 7]];
   return !!(
-    (today &&
-      time >= today[0] &&
-      (today[1] < today[0] || time <= today[1])) ||
+    (today && time >= today[0] && (today[1] < today[0] || time <= today[1])) ||
     // Overnight service that started the previous day.
     (before && before[1] < before[0] && time <= before[1])
   );
@@ -189,12 +187,20 @@ export function daysAhead(zone: string, days: number) {
   return date.toISOString().slice(0, 10) + now.slice(10);
 }
 
+// "2026-12-31T16:29" as typed in the business's time zone → "31 Dec 2026, 4:29 pm".
+function readableTime(value: string) {
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(new Date(value + "Z"));
+}
+
 export function orderText(
   quote: Quote,
   method: Method,
   details: FormData,
   custom: boolean,
-  hasImage: boolean,
 ) {
   const get = (key: string) => String(details.get(key) || "").trim();
   const message = [
@@ -208,22 +214,22 @@ export function orderText(
       "Size or quantity: " + get("size"),
       "Details: " + get("details"),
     );
-    if (hasImage) message.push("I’ll send a photo separately.");
   } else {
     for (const item of quote.lines)
       message.push(
-        item.name +
+        item.quantity +
           " × " +
-          item.quantity +
-          " @ " +
-          money(item.price, quote.currency, "en") +
-          " = " +
+          item.name +
+          ": " +
           money(item.amount, quote.currency, "en"),
       );
     message.push(
       "Subtotal: " + money(quote.subtotal, quote.currency, "en"),
       ...(method === "delivery"
-        ? ["Estimated delivery charge: " + money(quote.fee, quote.currency, "en")]
+        ? [
+            "Estimated delivery charge: " +
+              money(quote.fee, quote.currency, "en"),
+          ]
         : []),
       "Estimated total: " + money(quote.total, quote.currency, "en"),
     );
@@ -239,10 +245,7 @@ export function orderText(
     message.push(
       (custom ? "Required" : "Preferred") +
         " time: " +
-        get("when").replace("T", " ") +
-        " (" +
-        (quote.zone || "UTC") +
-        ")",
+        readableTime(get("when")),
     );
   if (get("instructions")) message.push("Instructions: " + get("instructions"));
   message.push(
@@ -250,8 +253,7 @@ export function orderText(
     {
       custom: "Can you make this? How much would it cost?",
       pickup: "I’ll pay by UPI and submit the reference for verification.",
-      delivery:
-        "Please confirm availability, delivery charges and payment.",
+      delivery: "Please confirm availability, delivery charges and payment.",
     }[method],
   );
   return message.join("\n");

@@ -1,17 +1,6 @@
-import { Link } from "react-router-dom";
-import { useState, useEffect, useReducer } from "react";
-import { Check, LockKeyhole } from "lucide-react";
-import { Button } from "./components/ui/button";
-import { plans, rupees } from "./site";
-import {
-  active,
-  canOrder,
-  dateLabel,
-  scheduled,
-  starterActive,
-  type Access,
-} from "./billingUtils";
+import { useState } from "react";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
+import { allowed } from "./access";
 import type { Restaurant } from "./data";
 
 export function orderingFields(
@@ -19,7 +8,8 @@ export function orderingFields(
   errors: Record<string, string>,
   r?: Restaurant,
 ) {
-  const unlocked = canOrder(r?.access);
+  // New businesses save their basics first; ordering comes after.
+  const unlocked = !!r && allowed(r.access);
 
   const delivery = f.has("delivery_enabled"),
     pickup = f.has("pickup_enabled"),
@@ -89,132 +79,6 @@ export function orderingFields(
   };
 }
 
-const plus = plans.find((plan) => plan.ordering)!;
-const billing = "/dashboard/billing";
-
-function PlanBanner({ access }: { access?: Access }) {
-  const tier = plans.find((plan) => plan.id === access?.plan);
-  const status = !access
-    ? "Draft"
-    : access.suspended
-      ? "Suspended"
-      : scheduled(access)
-        ? "Scheduled"
-        : active(access)
-          ? "Active"
-          : "Expired";
-  const name = access?.complimentary
-    ? "Complimentary Access"
-    : tier
-      ? "MenuPetal " + tier.name
-      : "Free";
-  const action =
-    status === "Expired"
-      ? "Renew Plan"
-      : !tier && !access?.suspended
-        ? "View upgrade options"
-        : "Manage Plan";
-  let description =
-    "Your restaurant menu is being prepared. Upgrade to publish your menu and unlock additional features.";
-  if (access) {
-    if (status === "Active") {
-      description = canOrder(access)
-        ? "Publish your menu and choose whether to accept WhatsApp requests."
-        : "Publish your digital menu and share its QR code. WhatsApp ordering requires Plus.";
-    } else if (starterActive(access)) {
-      description =
-        "Starter keeps your public menu available until " +
-        dateLabel(access.starter_until) +
-        ". WhatsApp ordering is unavailable.";
-    } else {
-      description =
-        "Public menu access and WhatsApp ordering are unavailable. Your menu and settings are saved.";
-    }
-  }
-  return (
-    <section
-      aria-label="Current plan"
-      className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-orange-200 bg-orange-50 p-4 sm:p-5"
-    >
-      <div className="min-w-0 flex-1 basis-80 space-y-1">
-        <p className="text-sm">Current plan</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-xl">{name}</h2>
-          <span
-            className={
-              "rounded-full px-3 py-1 text-xs font-semibold " +
-              (status === "Active"
-                ? "bg-green-100 text-green-900"
-                : status === "Expired" || status === "Suspended"
-                  ? "bg-red-100 text-red-900"
-                  : "bg-orange-100 text-orange-900")
-            }
-          >
-            {status}
-          </span>
-        </div>
-        {access && (
-          <p className="text-sm font-semibold">
-            {access.complimentary && tier && tier.name + " features · "}
-            {scheduled(access) && "Starts " + dateLabel(access.starts) + " · "}
-            {access.expires
-              ? (status === "Expired" ? "Expired on " : "Expires ") +
-                dateLabel(access.expires)
-              : "No expiry"}
-          </p>
-        )}
-        <p className="text-sm">{description}</p>
-      </div>
-      <Button asChild variant="outline">
-        <Link
-          to={
-            status === "Expired" && tier
-              ? billing + "?upgrade=" + tier.id
-              : billing
-          }
-        >
-          {action}
-        </Link>
-      </Button>
-    </section>
-  );
-}
-
-function LockedOrdering({ upgrade }: { upgrade: boolean }) {
-  return (
-    <section className="card space-y-4">
-      <div className="flex items-center gap-3">
-        <LockKeyhole aria-hidden className="shrink-0 text-orange-700" />
-        <h2>WhatsApp ordering is locked</h2>
-      </div>
-      <p>
-        Confirm prepaid takeaway orders and receive delivery and custom
-        enquiries on WhatsApp.
-      </p>
-      <ul className="profile-grid text-sm">
-        {[
-          "Takeaway UPI payments and receipts",
-          "Delivery enquiries",
-          "Custom cake, catering and bulk orders",
-          "Pre-filled WhatsApp order messages",
-        ].map((label) => (
-          <li key={label} className="flex items-start gap-2">
-            <Check aria-hidden size={18} className="shrink-0 text-orange-700" />
-            {label}
-          </li>
-        ))}
-      </ul>
-      {upgrade && (
-        <Button asChild className="max-w-full text-center">
-          <Link to={billing + "?upgrade=" + plus.id}>
-            Explore MenuPetal {plus.name} – {rupees(plus.month)}/month
-          </Link>
-        </Button>
-      )}
-    </section>
-  );
-}
-
 export function OrderingSettings({
   r,
   errors,
@@ -235,23 +99,6 @@ export function OrderingSettings({
   } = services;
   const enabled = pickup || delivery || custom;
   const [dineIn, setDineIn] = useState(!!r?.dinein_enabled);
-  // Re-evaluate access when a term starts or expires while the form stays open.
-  const [tick, refresh] = useReducer((n) => n + 1, 0);
-  const access = r?.access;
-  useEffect(() => {
-    const now = Date.now();
-    const next = Math.min(
-      ...[access?.starts, access?.expires, access?.starter_until]
-        .map((date) => Date.parse(date || ""))
-        .filter((time) => time > now),
-    );
-    if (!Number.isFinite(next)) return;
-    const timer = window.setTimeout(
-      refresh,
-      Math.min(next - now + 1, 2147483647),
-    );
-    return () => window.clearTimeout(timer);
-  }, [access, tick]);
   function error(key: string) {
     return (
       errors[key] && (
@@ -263,11 +110,10 @@ export function OrderingSettings({
   }
   return (
     <>
-      <PlanBanner access={access} />
-      {!canOrder(access) ? (
-        <LockedOrdering
-          upgrade={!access || (active(access) && !canOrder(access))}
-        />
+      {!allowed(r?.access) ? (
+        <section className="card">
+          <p>This business is suspended. Contact MenuPetal support.</p>
+        </section>
       ) : (
         <section className="card space-y-4">
           <h2>Ordering preferences</h2>
@@ -310,7 +156,7 @@ export function OrderingSettings({
                   [
                     "custom_orders",
                     "Custom orders",
-                    "Customers send their requirements on WhatsApp. You confirm availability, pricing and payment.",
+                    "For special requests, like a birthday cake with a name on it or food for a party. Customers send the details on WhatsApp, and you reply with the price and how to pay.",
                   ],
                 ] as const
               ).map(([key, title, description]) => (

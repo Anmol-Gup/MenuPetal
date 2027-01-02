@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, ChevronDown } from "lucide-react";
 import { db, message, type Restaurant } from "./data";
 import { whatsappLink, type Quote } from "./orders";
 import { pickupTime, receiptUrl, rupees } from "./takeawayText";
-import { canOrder } from "./billingUtils";
+import { allowed } from "./access";
 import { Button } from "./shared";
 
 const stages = ["pending", "confirmed", "completed", "rejected"] as const;
@@ -116,7 +116,8 @@ function OrderRow({
     if (
       approved &&
       !confirm(
-        who + "\n\nHave you seen this exact amount and UTR in your bank account?",
+        who +
+          "\n\nHave you seen this exact amount and UTR in your bank account?",
       )
     )
       return;
@@ -132,7 +133,6 @@ function OrderRow({
   }
   const advance = (step: "ready" | "collected") =>
     void run(() => db!.rpc("advance_takeaway", { request_id: row.id, step }));
-  const items = row.quote.lines.reduce((n, l) => n + l.quantity, 0);
   const send = (
     <Button asChild variant="outline">
       <a
@@ -144,75 +144,108 @@ function OrderRow({
       </a>
     </Button>
   );
+  const amount = (value: number) => (
+    <span className="shrink-0 tabular-nums">{rupees(value)}</span>
+  );
+  const items = row.quote.lines.reduce((n, l) => n + l.quantity, 0);
+  const utr = (
+    <span className="inline-flex items-center gap-1">
+      <span className="font-semibold tabular-nums">UTR {row.utr}</span>
+      <Button
+        variant="ghost"
+        aria-label={"Copy UTR " + row.utr}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(row.utr);
+            copyUtr(true);
+            window.setTimeout(() => copyUtr(false), 2000);
+          } catch {
+            window.prompt("Copy the UTR", row.utr);
+          }
+        }}
+      >
+        {utrCopied ? <Check size={16} /> : <Copy size={16} />}
+        <span className="sr-only" role="status">
+          {utrCopied ? "Copied" : ""}
+        </span>
+      </Button>
+    </span>
+  );
   return (
     <article
       className={
-        "border-b last:border-0 p-3 break-words first:rounded-t-2xl last:rounded-b-2xl" +
+        "cursor-pointer border-b last:border-0 px-4 py-3 space-y-1 break-words first:rounded-t-2xl last:rounded-b-2xl" +
         (fresh ? " bg-amber-100" : "")
       }
-      onClick={fresh ? seen : undefined}
+      onClick={(e) => {
+        if (fresh) seen();
+        // The whole row opens the order, except its own controls, the opened
+        // details and a drag to select text.
+        const target = e.target as Element;
+        if (
+          !target.closest("a, button, [data-details]") &&
+          !window.getSelection()?.toString()
+        )
+          expand(!open);
+      }}
     >
-      <div className="grid gap-x-4 gap-y-2 xl:grid-cols-[8.5rem_12.5rem_minmax(0,1fr)_auto] xl:items-start">
-        <div className="space-y-1">
-          <strong className="block text-lg tabular-nums">
-            {rupees(row.quote.total)}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {row.number && (
+          <strong className="rounded-lg bg-green-100 px-2.5 py-1 text-base tabular-nums text-green-900">
+            {row.number}
           </strong>
-          <span className="inline-block rounded-full bg-orange-100 text-orange-900 px-2 text-xs font-semibold">
-            {row.stage === "pending"
-              ? "Payment pending"
-              : row.stage === "rejected"
-                ? "Rejected"
-                : row.stage === "completed"
-                  ? "Collected"
-                  : row.ready_at
-                    ? "Ready"
-                    : "Confirmed"}
-          </span>
-          {fresh && (
-            <strong className="ml-1 inline-block rounded-full bg-orange-700 px-2 text-xs text-white">
-              New
-            </strong>
-          )}
-          {row.number && <strong className="block">{row.number}</strong>}
-        </div>
-        <div>
-        <span className="inline-flex items-center gap-1">
-          <span className="font-semibold tabular-nums">UTR {row.utr}</span>
-          <Button
-            variant="ghost"
-            aria-label={"Copy UTR " + row.utr}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(row.utr);
-                copyUtr(true);
-                window.setTimeout(() => copyUtr(false), 2000);
-              } catch {
-                window.prompt("Copy the UTR", row.utr);
-              }
-            }}
-          >
-            {utrCopied ? <Check size={16} /> : <Copy size={16} />}
-            <span className="sr-only" role="status">
-              {utrCopied ? "Copied" : ""}
-            </span>
-          </Button>
+        )}
+        <span className="rounded-full bg-orange-100 text-orange-900 px-2 text-xs font-semibold">
+          {row.stage === "pending"
+            ? "Payment pending"
+            : row.stage === "rejected"
+              ? "Rejected"
+              : row.stage === "completed"
+                ? "Collected"
+                : row.ready_at
+                  ? "Ready"
+                  : "Confirmed"}
         </span>
-          <span className="block text-sm text-stone-600">
-            {new Date(row.created_at).toLocaleString("en-IN", {
-              day: "numeric",
-              month: "short",
-              hour: "numeric",
-              minute: "2-digit",
-            })}
-          </span>
-        </div>
-        <div className="min-w-0 text-sm space-y-1">
-          <p>
-            <strong>{row.customer}</strong> ·{" "}
-            <a className="underline" href={"tel:" + row.phone}>
-              {row.phone}
-            </a>{" "}
-            · {items} {items === 1 ? "item" : "items"}
+        {fresh && (
+          <strong className="rounded-full bg-orange-700 px-2 text-xs text-white">
+            New
+          </strong>
+        )}
+        <span className="min-w-0 text-sm text-stone-600">
+          <strong className="text-stone-900">{row.customer}</strong> ·{" "}
+          {new Date(row.created_at).toLocaleString("en-IN", {
+            day: "numeric",
+            month: "short",
+            hour: "numeric",
+            minute: "2-digit",
+          })}
+        </span>
+        <strong className="ml-auto">{amount(row.quote.total)}</strong>
+        <Button
+          variant="ghost"
+          aria-expanded={open}
+          aria-label={"Details of " + row.customer + "’s order"}
+          onClick={() => expand(!open)}
+        >
+          <ChevronDown
+            aria-hidden
+            className={
+              "motion-safe:transition-transform" + (open ? " rotate-180" : "")
+            }
+          />
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-60 text-sm">
+          <p className="line-clamp-1">
+            <strong>
+              {items} {items === 1 ? "item" : "items"}:
+            </strong>{" "}
+            {row.quote.lines
+              .map((l) =>
+                l.quantity > 1 ? l.quantity + " × " + l.name : l.name,
+              )
+              .join(", ")}
           </p>
           {row.preferred && (
             <p>
@@ -223,6 +256,7 @@ function OrderRow({
             <strong className="block text-red-800">⚠ Menu changed</strong>
           )}
         </div>
+        {row.stage === "pending" && utr}
         <div className="flex flex-wrap gap-2">
           {row.stage === "pending" && (
             <>
@@ -256,23 +290,25 @@ function OrderRow({
               {send}
             </>
           )}
-          <Button
-            variant="ghost"
-            aria-expanded={open}
-            aria-label={"Details of " + row.customer + "’s order"}
-            onClick={() => expand(!open)}
-          >
-            <span aria-hidden>{open ? "▴" : "▾"}</span>
-          </Button>
+          {row.stage === "completed" && send}
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
       {open && (
-        <div className="mt-2 space-y-2 text-sm">
-          <ul>
+        <div
+          data-details
+          className="cursor-auto space-y-2 border-t pt-2 text-sm"
+        >
+          <a className="underline" href={"tel:" + row.phone}>
+            {row.phone}
+          </a>
+          <ul className="max-w-md space-y-1">
             {row.quote.lines.map((l) => (
-              <li key={l.id}>
-                {l.name} × {l.quantity} · {rupees(l.amount)}
+              <li key={l.id} className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  {l.quantity} × {l.name}
+                </span>
+                {amount(l.amount)}
               </li>
             ))}
           </ul>
@@ -284,6 +320,7 @@ function OrderRow({
             </p>
           )}
           {row.reason && <p>Rejected: {row.reason}</p>}
+          {row.stage !== "pending" && <p>{utr}</p>}
           {proof && (
             <img
               src={proof}
@@ -309,7 +346,7 @@ function OrderRow({
             )}
             {row.stage !== "pending" && (
               <>
-                {row.stage !== "confirmed" && send}
+                {row.stage === "rejected" && send}
                 <Button
                   variant="outline"
                   onClick={async () => {
@@ -358,7 +395,7 @@ export function Orders({
     [confirmed, setConfirmed] = useState(""),
     [wanted, go] = useState(1);
   const seen = useRef<Set<string> | null>(null);
-  const unlocked = canOrder(r.access);
+  const unlocked = allowed(r.access);
   const load = useCallback(async () => {
     const { data, error } = await db!.rpc("owner_takeaways", { rid: r.id });
     if (error) return fail(message(error));
@@ -390,14 +427,8 @@ export function Orders({
   if (!unlocked)
     return (
       <section className="card space-y-4">
-        <h2>Takeaway payments require Plus</h2>
-        <p>
-          Verify UPI payments and confirm takeaway orders. Plus also includes
-          WhatsApp enquiries for delivery and custom orders.
-        </p>
-        <Button asChild>
-          <Link to="/dashboard/billing?upgrade=whatsapp">Explore Plus</Link>
-        </Button>
+        <h2>Orders are paused</h2>
+        <p>This business is suspended. Contact MenuPetal support.</p>
       </section>
     );
   const term = query.trim().toLowerCase();
@@ -459,11 +490,13 @@ export function Orders({
           Refresh
         </Button>
       </div>
-      <p className="text-sm">
-        {stage === "pending" && "Check your bank before confirming. "}
-        Keep this page open to hear new orders. Delivery and custom requests
-        arrive in WhatsApp.
-      </p>
+      {stage === "pending" && (
+        <p className="text-sm">
+          Check your bank before confirming. Only takeaway orders appear here.
+          Delivery and custom requests come to your WhatsApp. Keep this page
+          open to hear new orders.
+        </p>
+      )}
       {toNotify && (
         <div
           className="flex flex-wrap items-center gap-3 rounded-xl bg-green-50 p-3 text-green-900"

@@ -1,5 +1,5 @@
 import { ReviewSettings, reviewFields } from "./ReviewSettings";
-import { canOrder } from "./billingUtils";
+import { allowed } from "./access";
 import { OrderingSettings, orderingFields } from "./OrderingSettings";
 import { AppearancePanel, type Design } from "./AppearancePanel";
 import { defaults as appearanceDefaults } from "./menuTheme";
@@ -387,7 +387,7 @@ export default function Profile({
         ...r,
         ...reviewFields(f, {}, r),
         ...orderingFields(f, {}, r),
-        ...(!canOrder(r.access) ? { ordering_enabled: false } : {}),
+        ...(!allowed(r.access) ? { ordering_enabled: false } : {}),
         business_description: field("business_description"),
         name: field("name") || r.name,
         tagline: field("tagline"),

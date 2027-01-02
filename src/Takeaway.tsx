@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Copy, Download } from "lucide-react";
 import { db, message, type Restaurant } from "./data";
 import { type Quote } from "./orders";
 import { Button } from "./shared";
 import { paymentImage, paymentQr } from "./upi";
-import { cartKey, rememberOrder, rupees, summary } from "./takeawayText";
+import { cartKey, rememberOrder, rupees } from "./takeawayText";
 
 export function TakeawayPayment({
   r,
@@ -23,8 +24,22 @@ export function TakeawayPayment({
   wait: (b: boolean) => void;
 }) {
   const [qr, setQr] = useState(""),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [copied, copy] = useState(false);
   const vpa = r.takeaway_upi!;
+  const count = quote.lines.reduce((total, l) => total + l.quantity, 0);
+  const items = (
+    <ul className="space-y-1 text-sm">
+      {quote.lines.map((l) => (
+        <li key={l.id} className="flex justify-between gap-3">
+          <span className="min-w-0 break-words">
+            {l.quantity} × {l.name}
+          </span>
+          <span className="shrink-0 tabular-nums">{rupees(l.amount)}</span>
+        </li>
+      ))}
+    </ul>
+  );
   useEffect(() => {
     paymentQr(vpa, quote.business, quote.total)
       .then(setQr)
@@ -65,8 +80,19 @@ export function TakeawayPayment({
   }
   return (
     <form className="order-form space-y-4" onSubmit={submit}>
-      <h3>Pay {rupees(quote.total)} by UPI</h3>
-      <p className="whitespace-pre-line break-words">{summary(quote)}</p>
+      <h3>1. Pay {rupees(quote.total)} by UPI</h3>
+      {/* A long list would push the QR down, so it starts closed. */}
+      {quote.lines.length > 3 ? (
+        <details>
+          <summary className="cursor-pointer py-2 font-semibold">
+            Show {count} items
+          </summary>
+          {items}
+        </details>
+      ) : (
+        items
+      )}
+      {quote.address && <p className="text-sm">Collect from {quote.address}</p>}
       <p>
         Pay the business directly. Check the recipient and amount in your UPI
         app.
@@ -75,6 +101,36 @@ export function TakeawayPayment({
         <img className="w-48 mx-auto" src={qr} alt="Takeaway UPI QR code" />
       )}
       <strong className="block break-all text-center">{vpa}</strong>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(vpa);
+              copy(true);
+            } catch {
+              window.prompt("Copy the UPI ID", vpa);
+            }
+          }}
+        >
+          <Copy size={16} aria-hidden />
+          {copied ? "UPI ID copied" : "Copy UPI ID"}
+        </Button>
+        {qr && qr !== "failed" && (
+          <Button asChild variant="outline">
+            <a href={qr} download="upi-payment-qr.png">
+              <Download size={16} aria-hidden />
+              Download QR
+            </a>
+          </Button>
+        )}
+      </div>
+      <p className="text-sm text-center">
+        Paying on this phone? Copy the UPI ID, or download the QR and open it in
+        your UPI app.
+      </p>
+      <h3>2. Send us your payment reference</h3>
       <label className="block">
         12-digit payment reference number
         <span className="block text-sm font-normal">
@@ -99,13 +155,9 @@ export function TakeawayPayment({
         />
       </label>
       <p className="notice">
-        If you have already paid, do not pay again. Submitting your reference
-        does not confirm the order yet.
-      </p>
-      <p className="notice">
-        The business will check its bank account before confirming your order.
-        Your contact details and payment reference will be shared with the
-        business.
+        Already paid? Don’t pay again. Your order is confirmed after the
+        business checks its bank. It will see your contact details and payment
+        reference.
       </p>
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">

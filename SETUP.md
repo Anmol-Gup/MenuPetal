@@ -1,5 +1,7 @@
 # MenuPetal setup and administration
 
+> MenuPetal is currently free. Manual plan payments, plan administration and reminder emails have been removed.
+
 A mobile restaurant menu publisher. React, TypeScript, Vite, Tailwind, a local shadcn/ui-style Button using Radix Slot and CVA, Lucide, React Router and Supabase. Guests need no account. Owners can optionally accept WhatsApp requests. No payment processing or order tracking.
 
 ## Local setup
@@ -26,7 +28,6 @@ Open the URL Vite prints. The homepage and /demo work without credentials. Resta
 | VITE_SUPABASE_ANON_KEY  | sb_publishable_… or legacy anon key                                                                                          |
 | VITE_PUBLIC_ORIGIN      | Stable lowercase HTTPS origin, e.g. https://menus.example.com, without a path. Use the same value in preview and production. |
 | VITE_CONTACT_EMAIL      | Email address for support and offer enquiries.                                                                               |
-| VITE_SALES_WHATSAPP_NUMBER | Plan enquiries, activation and renewals. Defaults to +919250301128 when blank. |
 | VITE_WHATSAPP_NUMBER    | General support number with country code.                                                 |
 | VITE_COMPANY_LEGAL_NAME | Optional override for AG Enterprises & Technologies (OPC) Pvt. Ltd.                                                          |
 | VITE_COMPANY_WEBSITE    | Full HTTPS website URL. The contact email and WhatsApp number default to the MenuPetal support contacts.                          |
@@ -36,7 +37,7 @@ Open the URL Vite prints. The homepage and /demo work without credentials. Resta
 1. Choose Get Started, register, confirm your email if prompted and log in. Create a restaurant. Review the generated slug or choose a unique slug with 3–64 lowercase ASCII letters, numbers or single hyphens. Use a three-letter currency code. New restaurants start as drafts. Manage currency, time zone and hours in Restaurant Profile. Use Overview for previews and publication, and Settings for your account.
 2. On creation or in Restaurant Profile, add a logo, wide cover, cuisines, contact details and optional hours. When uploading during creation, a private draft is saved first to authorize uploads. If an upload fails, retry the same form or reopen the draft. Hours are hidden by default. Choose the same hours every day, different hours by day or 24-hour service. In the weekly schedule, unchecked days are closed. Earlier closing times indicate overnight service. Use HTTPS links. Uploaded files must be JPEG, PNG or WebP up to 2 MiB. Existing HTTPS dish photos remain until replaced or removed. New dish photos use file uploads.
 3. Under Categories add an active category. Under Menu Management add dishes with a category, price and diet label. Drag the category grip or use the arrow buttons to reorder. Suggestions are optional and editable. Hiding a category hides its dishes. Move or delete all dishes, including hidden ones, before deleting a category. Mark sold out preserves the listing. Guests can refresh to see changes.
-4. Check the draft with Preview menu. From Overview choose a plan and request manual activation. After activation reload, choose Publish Menu and confirm. The restaurant needs a name, slug, currency, country, time zone and at least one active dish under an active category. Preview completion is recorded per restaurant in this browser after loading a menu with visible dishes. Open /menu/your-slug in a private browser. Check prices, filters and phone layout. Each account can create one restaurant, including drafts. Existing accounts with multiple restaurants can still switch between them and edit them.
+4. Check the draft with Preview menu. From Overview choose Publish Menu and confirm. The restaurant needs a name, slug, currency, country, time zone and at least one active dish under an active category. Preview completion is recorded per restaurant in this browser after loading a menu with visible dishes. Open /menu/your-slug in a private browser. Check prices, filters and phone layout. Each account can create one restaurant, including drafts. Existing accounts with multiple restaurants can still switch between them and edit them.
 5. Open My QR Code. Check the exact link and use Copy Link, Download PNG or Download PDF. Small, Medium and Large use at least 1024, 1600 and 2400 pixels per side. qrcode renders black modules on white at integer scale, H correction and five quiet modules. jsPDF loads on demand to produce an A4 portrait poster. Print at actual size and keep the white border intact. Test a real phone scan before printing a batch. Menu content can change without reprinting. New codes use /r/:restaurantId on the permanent origin. Renaming a restaurant or changing its slug does not change this address. Existing /menu/:slug prints continue to resolve because the migration reserves current slugs and records future changes. A slug lost before migration cannot be recovered automatically. Keep the hosting domain live and the restaurant published. Deleting the restaurant deletes its slug history.
 6. Optional test data is available in [seed.sql](supabase/scripts/seed.sql). Replace owner@example.com with a registered address that has no restaurants and run once in the SQL editor. This creates an unpublished sample with three dishes.
 
@@ -83,82 +84,41 @@ Keep all `{{ .ConfirmationURL }}` placeholders intact. Preview both templates an
 
 Apply migrations in sequence through 020 before enabling checkout. The takeaway QR uses the restaurant’s UPI ID. Verify bank credits before approving payments.
 
-Plus owners can turn on requests in Business Portfolio → Ordering. For takeaway, use INR and save a business UPI ID, including for previously enabled pickup menus. Each customer pays that business directly. Verify the 12-digit UPI reference and amount against your bank under Takeaway Orders. Screenshots are optional and deleted on review. Customers should save the private receipt link and refresh it after verification. If a payment succeeds but submission fails, reconcile directly with the business before making another payment.
+Owners can turn on requests in Business Portfolio → Ordering. For takeaway, use INR and save a business UPI ID, including for previously enabled pickup menus. Each customer pays that business directly. Verify the 12-digit UPI reference and amount against your bank under Takeaway Orders. Screenshots are optional and deleted on review. Customers should save the private receipt link and refresh it after verification. If a payment succeeds but submission fails, reconcile directly with the business before making another payment.
 
 Delivery and custom enquiries open a prefilled WhatsApp message. Customers send it manually and attach any reference photo directly in chat. Customers provide delivery addresses there. MenuPetal stores takeaway orders in the private schema. It does not store delivery or custom enquiries.
 
 Google reviews are optional under Business Portfolio → Google Reviews, including in menu-only mode. Use a public Google review link such as https://g.page/r/PLACE_ID/review. Preview the destination before saving. Copy the thank-you message and send it manually after serving the customer. Disabling hides the template and retains the public link on the restaurant record. Remove the link and save to clear it.
 
-## Manual activation
+## Migrations, access and suspension
 
-Apply migration 012 once after 011. Back up the database before production changes. Published menus retain their existing access until an admin explicitly assigns a plan. New and existing drafts require activation to publish. Access is per restaurant. Configure prices and features in `supabase/functions/_shared/plans.ts`. Set the optional `VITE_INSTAGRAM_HANDLE` without @ to display an Instagram contact link. The previous founding price and duration variables are unused.
+Apply the migrations in order. Manual activation used 012–016, 018, 019 and 021, which are still required because later migrations build on them. Back up the database before production changes. Apply [027_free_publishing.sql](supabase/migrations/027_free_publishing.sql) **before** deploying the frontend, otherwise publishing fails with "Activate a plan before publishing."
 
-Create a normal login for the administrator and confirm it. Copy the trusted user UUID from Supabase Authentication → Users. As project administrator, run the following in the SQL editor after replacing the placeholder.
+Every business can publish and take orders. To suspend or restore one, run this in the SQL editor with its ID.
 
 ```sql
-insert into menuzest_private.admins(user_id)
-values ('YOUR-ADMIN-AUTH-UUID'::uuid) on conflict do nothing;
+insert into menuzest_private.access(restaurant_id,plan,starts_at,source,complimentary,suspended)
+values ('BUSINESS-ID'::uuid,'digital',now(),'admin_granted',true,true)
+on conflict (restaurant_id) do update set suspended = true; -- false restores access
 ```
 
-Sign in again and open **Dashboard → Plan administration** or `/dashboard/admin`. Search by business name, email or ID. Use Pending payments to review submitted transactions. For credits received directly through support, use the manual activation form only if there is no pending request. The private payments table retains verification history. To revoke admin access, delete that UUID from the private admins table.
+If the old reminder emails were set up, stop them in the SQL editor and delete the deployed function.
 
-The first activation unlocks publishing. The owner refreshes Overview and publishes when ready. Same-plan renewals extend a current term, or start today if expired. A different plan starts today and replaces any remaining term. Switching to Starter locks ordering while retaining the saved preference. Switching to Plus unlocks the controls in Business Profile → Ordering. Suspend and resume preserve the expiry date. The dashboard shows a reminder in the final week. Email reminders require the separate setup below. Renewals are never charged automatically.
+```sql
+select cron.unschedule('menupetal-subscription-emails');
+```
 
-Expiration and suspension block new public menu reads and order quotes. Existing open pages may show previously loaded data until refreshed. Renewing an already published menu restores the same QR link. Drafts stay private.
-
-### Managing plans from a phone
-
-Bookmark `/dashboard/admin` on your deployed MenuPetal domain. Sign in with the account registered in `menuzest_private.admins`. The login screen returns you to plan administration. Search by the ID from the activation message to distinguish businesses with similar names. Status filters apply to the current search results.
-
-Tap **Activate plan** or **Manage plan**. Select the monthly plan, check the amount against your bank statement, paste the UTR and confirm that you verified the credit. Tap **Review payment**, check the business, amount and plan, then confirm. Go back to correct mistakes before saving. If your connection drops, refresh the directory and verify the status before retrying. A recorded reference cannot be used twice.
-
-Suspending or resuming access has a separate confirmation and does not require a payment reference. Plan requests continue to arrive through the configured contact channels.
-
-### Subscription notifications
-
-Follow [the email setup guide](supabase/subscription-emails.md) after migration 012. Plan prices now live in `supabase/functions/_shared/plans.ts`. Redeploy both the app and subscription-emails after editing prices.
+```sh
+npx supabase functions delete subscription-emails --project-ref PROJECT_REF
+```
 
 ### Install MenuPetal on a phone
 
-Deploy the production build over HTTPS. Sign in, then choose **Install MenuPetal** in Settings or Plan administration. Use the browser’s home screen option if prompted. The dashboard manifest opens the admin screen for authorised admins and the overview for owners. Customer menus have no installation controls. A connection is required for all account and business operations. The service worker only handles failed dashboard navigations and does not cache business data.
-
-Apply [014_plan_directory_page.sql](supabase/migrations/014_plan_directory_page.sql) after migration 013 for admin search and status filters across all businesses. Earlier installations paginate only the first 100 search results.
-
-
-## Billing & Plan
-
-1. Apply migrations in sequence through [021_contact_billing.sql](supabase/migrations/021_contact_billing.sql). This stops new owner payment submissions and removes company payment details from owner responses. Existing requests and payment history are retained.
-2. Owners choose a monthly plan in **Billing & Plan**, then send the prepared WhatsApp message or email. This opens a draft. Nothing is sent automatically.
-3. Confirm the amount and share the company UPI ID or QR code directly. Ask the owner to reply with the transaction reference or screenshot in the same conversation.
-4. Match the bank credit, amount and reference. In **Plan administration**, choose the business, then **Activate plan** or **Manage plan** and record the verified UPI payment. For older pending requests use **Pending payments** instead. Owners can refresh Billing & Plan to see the change.
-5. Future price changes must update the shared plan catalogue and the database price function together. The integration test checks both monthly prices and rejects annual terms. Use the read-only checks in `supabase/scripts/check-plans.sql` after setup.
-
-## Admin grants and testing
-
-Apply [016_subscription_management.sql](supabase/migrations/016_subscription_management.sql) after 015 and deploy the frontend. Redeploy the existing `subscription-emails` function to use the monthly catalogue. No additional secrets are needed. Previously published legacy accounts keep their access until an administrator changes it. Existing payments and historical terms remain in the ledger. Review outstanding annual requests before switching to monthly-only billing.
-
-1. Sign in as an administrator at `/dashboard/admin`. Search for the business and check its owner email. Select **Manage plan** or **Activate plan**.
-2. Use **Admin-granted plan** to assign MenuPetal Starter or Plus without a payment. Check the activation and expiry in the browser’s time zone. The default expiry is one calendar month later. Enter an optional internal note, then **Review change** and **Confirm change**.
-3. In the owner account open **Billing & Plan** and **Business Profile → Ordering**. Refresh after a change. Starter keeps browsing and reviews available. Plus allows the owner to turn WhatsApp requests on or off. Changing access leaves saved preferences intact.
-4. To test a timed upgrade select Plus and set the expiry explicitly. **Expire now** ends the current assignment after confirmation. A still-valid Starter term carried forward during a test upgrade keeps the QR menu live until its own expiry. Otherwise the public menu goes offline and the owner keeps editing access. Future-dated assignments replace the current assignment immediately and unlock assigned features at the start time.
-5. For **Complimentary / test access**, choose the Starter or Plus feature set and either set an expiry or check **No expiry**. The admin change log records the administrator, timestamps, before/after access and internal note. Owners see grant history without internal notes. Grants do not produce a payment, invoice or payment-confirmation email.
-6. Use the separate verified UPI controls only for actual credits. A paid activation after a grant starts a new term. Same-plan paid renewals extend active paid access. New subscriptions and renewals are monthly only.
+Deploy the production build over HTTPS. Sign in, then choose **Install MenuPetal** in Settings. Use the browser’s home screen option if prompted. The dashboard manifest opens the admin screen for authorised admins and the overview for owners. Customer menus have no installation controls. A connection is required for all account and business operations. The service worker only handles failed dashboard navigations and does not cache business data.
 
 ## Dish portions
 
 Apply [017_dish_portions.sql](supabase/migrations/017_dish_portions.sql) after migration 016. In Menu Management, add or edit a dish and enable **Offer different portion sizes**. Set each size’s price and availability. The dish status applies to all sizes. Existing dishes keep their single price.
-
-## Plus-only ordering
-
-Apply [018_plus_only_ordering.sql](supabase/migrations/018_plus_only_ordering.sql) after 017. This disables WhatsApp checkout for legacy Free accounts while preserving published menus and saved ordering settings. Only active Plus accounts can configure or accept WhatsApp requests.
-
-## Monthly subscription changes
-
-Apply [019_subscription_changes.sql](supabase/migrations/019_subscription_changes.sql) after 018, then deploy the matching frontend. Review any older pending payments at their submitted amounts.
-
-- Starter upgrades use verified payment records and unused calendar days in India. Confirm the current amount in the admin screen before collecting payment.
-- A verified Plus-to-Starter change starts at Plus expiry or verification, whichever is later. Until the scheduled change takes effect, further payments are blocked. Prepaid Starter periods beyond the current period resume after a Plus upgrade.
-- Cancellation stops upcoming renewal reminders. The paid term and published menu stay active until expiry. Owners can undo cancellation or renew manually. No automatic charges or refunds are issued.
 
 Apply [022_delivery_minimum.sql](supabase/migrations/022_delivery_minimum.sql) after 021, then deploy the frontend. The minimum order then applies to delivery only.
 

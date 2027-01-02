@@ -325,7 +325,7 @@ footer nav a:hover {
   inset: -3px 0;
 }
 .restaurant-menu .menu-add:hover {
-  background: color-mix(in srgb, var(--menu-accent) 12%, transparent);
+  background: color-mix(in srgb, var(--menu-accent) 12%, var(--menu-bg));
 }
 .restaurant-menu .menu-add:focus-visible {
   outline: 2px solid var(--menu-ink);
@@ -345,16 +345,9 @@ footer nav a:hover {
   margin: 0;
 }
 .menu-header div > img {
-  border: 4px solid white;
-  border-radius: 50%;
+  border: 1px solid #0000001a;
   background: white;
-  box-shadow: 0 3px 12px #24130a21;
-  margin-bottom: 0.4rem;
 }
-.menu-header > img + div > img {
-  margin-top: -3.75rem;
-}
-
 body:has(.dish-drawer[open]) {
   overflow: hidden;
 }
@@ -461,37 +454,6 @@ body:has(.dish-drawer[open]) {
 .restaurant-menu .menu-header div > img {
   object-fit: contain;
 }
-.restaurant-menu[data-layout="Detailed list"] article {
-  flex-direction: column-reverse;
-  align-items: stretch;
-  padding-block: 1rem;
-}
-.restaurant-menu[data-layout="Detailed list"] article .dish-photo {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 2 / 1;
-}
-.restaurant-menu[data-layout="Grid"] .menu-dishes {
-  margin-top: 0.75rem;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-.restaurant-menu[data-layout="Grid"] article {
-  flex-direction: column-reverse;
-  align-items: stretch;
-  padding: 0.6rem;
-  border: 1px solid var(--menu-line);
-  border-radius: 1rem;
-}
-.restaurant-menu[data-layout="Grid"] article .dish-photo {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1.35;
-}
-.restaurant-menu[data-layout="Grid"] article h3 {
-  font-size: 1rem;
-}
 .appearance-viewport .restaurant-menu {
   min-height: 100%;
 }
@@ -510,25 +472,43 @@ input.appearance-color {
   .appearance-viewport .restaurant-menu h1 {
     font-size: 1.3rem;
   }
-  .appearance-viewport .restaurant-menu[data-layout="Grid"] .menu-dishes {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
-.dish-photo > img {
-  grid-area: 1 / 1;
+.restaurant-menu .dish-photo > img {
   width: 100%;
   height: 100%;
-  min-height: 0;
-  min-width: 0;
+  border-radius: 0;
 }
-.dish-photo > svg {
-  grid-area: 1 / 1;
+.restaurant-menu .menu-group summary {
+  list-style: none;
 }
-.dish-photo:has(img) > svg {
-  visibility: hidden;
+.restaurant-menu .menu-group summary::-webkit-details-marker {
+  display: none;
 }
-
+.restaurant-menu .menu-group[open] summary svg {
+  transform: rotate(180deg);
+}
+.restaurant-menu .menu-group {
+  border-color: var(--menu-line);
+  scroll-margin-top: 0.5rem;
+}
+/* The Add button and stepper overlap the dish photo, so both need a solid fill. */
+.restaurant-menu :is(.menu-add, .menu-counter) {
+  width: 6.5rem;
+  min-height: 2.5rem;
+  justify-content: center;
+  background: var(--menu-bg);
+  box-shadow: 0 2px 8px #0000001f;
+}
+.restaurant-menu .menu-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 0.875rem;
+}
 #cuisine-options input:focus {
   border-color: #c95c25;
   outline: 2px solid transparent;
@@ -551,12 +531,6 @@ input.appearance-color {
 .order-form input[type="datetime-local"] {
   max-width:100%;
   appearance:none;
-}
-.restaurant-menu[data-cart] button[aria-label="Back to top"] {
-  bottom: calc(5.5rem + env(safe-area-inset-bottom));
-}
-.restaurant-menu[data-layout="Grid"] article:has(button) {
-  padding-inline:.4rem;
 }
 .order-form .order-action {
   position: sticky;

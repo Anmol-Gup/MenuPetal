@@ -10,7 +10,9 @@ export function paymentQr(upi: string, payee: string, amount: number) {
         cu: "INR",
       })
         .toString()
-        .replaceAll("+", "%20"),
+        .replaceAll("+", "%20")
+        // UPI apps expect a plain @ in the ID.
+        .replace("%40", "@"),
     600,
   );
 }

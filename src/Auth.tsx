@@ -26,12 +26,9 @@ const titles = {
 export function Auth({ mode }: { mode: keyof typeof titles }) {
   const destination =
     mode === "login" &&
-    new URLSearchParams(location.search).get("admin") === "1"
-      ? "/dashboard/admin"
-      : mode === "login" &&
-          new URLSearchParams(location.search).get("launch") === "app"
-        ? "/dashboard?launch=app"
-        : "/dashboard";
+    new URLSearchParams(location.search).get("launch") === "app"
+      ? "/dashboard?launch=app"
+      : "/dashboard";
   const [showPassword, setShowPassword] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState("");
   useTitle(

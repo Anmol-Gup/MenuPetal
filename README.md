@@ -9,13 +9,9 @@ Create a digital menu for your restaurant, café, bakery or cloud kitchen. Guest
 - Share a printable QR code that stays the same when you edit your menu.
 - Collect Google reviews, verify takeaway payments and handle WhatsApp enquiries.
 
-## Plans
+## Pricing
 
-| Plan | Monthly price | What's included |
-| --- | ---: | --- |
-| Free | ₹0 | Build and preview your menu privately |
-| Starter | ₹49 | Publish your menu, share a QR code and request Google reviews |
-| Plus | ₹149 | Everything in Starter, plus takeaway UPI payments, receipts and WhatsApp enquiries |
+MenuPetal is free until a payment provider is added. Every business can publish its menu and take orders.
 
 For takeaway, customers pay your UPI ID. Check your bank credit in **Takeaway Orders** before confirming. Customers send delivery and custom requests themselves on WhatsApp.
 
@@ -23,7 +19,7 @@ For takeaway, customers pay your UPI ID. Check your bank credit in **Takeaway Or
 
 1. Sign up and complete your **Business Portfolio**.
 2. Add categories and dishes, then preview your menu.
-3. When you're ready, activate a paid plan in **Billing & Plan** and publish from **Overview**.
+3. Publish from **Overview**.
 
 ## Run locally
 
@@ -36,4 +32,4 @@ npm run dev
 
 Open the URL shown in your terminal and visit `/demo` to try the menu without credentials.
 
-See the [setup guide](SETUP.md) for Supabase, deployment and plan administration.
+See the [setup guide](SETUP.md) for Supabase and deployment.
